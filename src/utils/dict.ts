@@ -165,6 +165,12 @@ export enum DICT_TYPE {
   SYSTEM_NOTIFY_TEMPLATE_TYPE = 'system_notify_template_type',
   SYSTEM_SOCIAL_TYPE = 'system_social_type',
 
+  // ========== JSC 跨境电商中台（04 4.4） ==========
+  JSC_COUNTRY = 'jsc_country', // 国家/地区
+  JSC_PLATFORM = 'jsc_platform', // 平台
+  JSC_SERVICE_ITEM = 'jsc_service_item', // 服务项目
+  JSC_CURRENCY = 'jsc_currency', // 币种
+
   // ========== INFRA 模块 ==========
   INFRA_BOOLEAN_STRING = 'infra_boolean_string',
   INFRA_JOB_STATUS = 'infra_job_status',

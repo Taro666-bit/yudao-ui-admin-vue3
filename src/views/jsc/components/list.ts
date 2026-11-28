@@ -1,0 +1,20 @@
+/**
+ * 列表行标黄（03 各档案页“状态与提示”：未绑海外仓 / 缺英文名或信用代码 / 没有收款账户 / 税号子表为空 / 退税风险地区 / 报关字段不全）。
+ * 哪些情况标黄是业务规则，由后端判定后放在行的 warnTip 字段里；前端只负责把行染黄并在名称旁说明原因。
+ * 用法：el-table 上 :row-class-name="warnRowClassName"，名称列里放 <JscRowWarnTag :tip="row.warnTip" />
+ */
+export const warnRowClassName = ({ row }: { row: { warnTip?: string } }): string =>
+  row.warnTip ? 'jsc-row-warn' : ''
+
+/** 空状态：一行说明 + 一个主按钮（03 〇节“空状态写法统一”）；按钮放在默认插槽里 */
+export const JSC_EMPTY_HINT = {
+  project: '还没有项目。点【新建】添加第一个项目。',
+  shop: '还没有店铺。点【新建】添加，或【导入】现有店铺。',
+  warehouse: '还没有海外仓。点【新建】添加，或【导入】。',
+  ourHeader: '还没有抬头。点【新建】添加第一条。',
+  supplier: '还没有供应商。点【新建】添加，或【导入】现有供应商。',
+  serviceProvider: '还没有服务商。点【新建】添加，或【导入】。',
+  consignee: '还没有收货人。点【新建】添加。',
+  category: '还没有分类。点【新增一级分类】开始。',
+  product: '还没有商品。选品审批通过后会自动出现在这里，或点【导入】现有商品。'
+} as const

@@ -1,0 +1,300 @@
+<template>
+  <!-- ① 数字卡：报关字段没补齐 N 个（有待办才显示；点击即筛选；只数缺 HS 编码 / 是否商检的） -->
+  <ContentWrap v-if="missingCount > 0">
+    <JscNumberCard
+      label="报关字段没补齐"
+      :value="missingCount"
+      tone="warning"
+      :active="!!queryParams.customsFieldMissing"
+      tip="只数缺 HS 编码 / 是否商检的商品；点一下只看这些"
+      @click="toggleMissingFilter"
+    />
+  </ContentWrap>
+
+  <!-- ③ 筛选区：SKU/品名、分类、供应商、是否商检、报关字段是否齐全 -->
+  <ContentWrap>
+    <el-form
+      class="-mb-15px"
+      :model="queryParams"
+      ref="queryFormRef"
+      :inline="true"
+      label-width="110px"
+    >
+      <el-form-item label="SKU / 品名" prop="keyword">
+        <el-input
+          v-model="queryParams.keyword"
+          placeholder="请输入 SKU 或品名"
+          clearable
+          @keyup.enter="handleQuery"
+          class="!w-240px"
+        />
+      </el-form-item>
+      <el-form-item label="分类" prop="categoryId">
+        <div class="!w-240px">
+          <ArchiveSelect archive="category" v-model="queryParams.categoryId" />
+        </div>
+      </el-form-item>
+      <el-form-item label="供应商" prop="supplierId">
+        <div class="!w-240px">
+          <ArchiveSelect archive="supplier" v-model="queryParams.supplierId" />
+        </div>
+      </el-form-item>
+      <el-form-item label="是否商检" prop="inspectionState">
+        <el-select v-model="queryParams.inspectionState" placeholder="请选择" clearable class="!w-240px">
+          <el-option v-for="opt in inspectionOptions" :key="opt.value" :label="opt.label" :value="opt.value" />
+        </el-select>
+      </el-form-item>
+      <el-form-item label="报关字段是否齐全" prop="customsFieldComplete">
+        <el-select
+          v-model="queryParams.customsFieldComplete"
+          placeholder="请选择"
+          clearable
+          class="!w-240px"
+          @change="onCompleteChange"
+        >
+          <el-option label="齐全" :value="true" />
+          <el-option label="不齐全" :value="false" />
+        </el-select>
+      </el-form-item>
+      <el-form-item>
+        <el-button @click="handleQuery"><Icon icon="ep:search" class="mr-5px" /> 搜索</el-button>
+        <el-button @click="resetQuery"><Icon icon="ep:refresh" class="mr-5px" /> 重置</el-button>
+        <el-button type="primary" plain @click="productImportRef?.open()" v-hasPermi="['jsc:product:import']">
+          <Icon icon="ep:upload" class="mr-5px" /> 导入
+        </el-button>
+        <el-button type="primary" plain @click="hsImportRef?.open()" v-hasPermi="['jsc:hs-code:import']">
+          <Icon icon="ep:upload" class="mr-5px" /> 导入 HS 编码
+        </el-button>
+        <el-button type="primary" plain :loading="exportLoading" @click="handleExport" v-hasPermi="['jsc:product:export']">
+          <Icon icon="ep:download" class="mr-5px" /> 导出
+        </el-button>
+      </el-form-item>
+    </el-form>
+  </ContentWrap>
+
+  <!-- ④ 表格：默认全部商品，按更新时间倒序 -->
+  <ContentWrap>
+    <el-table v-loading="loading" :data="list" :row-class-name="warnRowClassName">
+      <el-table-column label="SKU 编码" prop="sku" min-width="140" />
+      <el-table-column label="品名" min-width="180" show-overflow-tooltip>
+        <template #default="{ row }">
+          <span>{{ row.name }}</span>
+          <JscRowWarnTag :tip="row.warnTip" />
+        </template>
+      </el-table-column>
+      <el-table-column label="分类" min-width="120" show-overflow-tooltip>
+        <template #default="{ row }">{{ row.categoryName || '-' }}</template>
+      </el-table-column>
+      <el-table-column label="长 / 宽 / 高（厘米）" min-width="170">
+        <template #default="{ row }">{{ row.length }} × {{ row.width }} × {{ row.height }}</template>
+      </el-table-column>
+      <el-table-column label="单件体积(m³)" width="130" align="center">
+        <template #default="{ row }">{{ erpNumberFormatter(row.unitVolume, 6) }}</template>
+      </el-table-column>
+      <el-table-column label="净重 / 毛重（千克）" width="170" align="center">
+        <template #default="{ row }">
+          {{ erpNumberFormatter(row.netWeight, 4) }} / {{ erpNumberFormatter(row.grossWeight, 4) }}
+        </template>
+      </el-table-column>
+      <el-table-column label="每箱装数" prop="packQty" width="100" align="center" />
+      <el-table-column label="供应商" min-width="180" show-overflow-tooltip>
+        <template #default="{ row }">
+          <template v-if="row.supplierId">
+            {{ row.supplierName || '-' }}
+          </template>
+          <!-- 没有默认供应商：只提示，不拦、不标黄、不算进数字卡（第 8、9 批） -->
+          <span v-else class="text-12px text-gray-400">该商品还没有默认供应商</span>
+        </template>
+      </el-table-column>
+      <el-table-column label="是否商检" width="100" align="center">
+        <template #default="{ row }">
+          <JscStatusTag domain="needInspection" :value="row.needInspection ?? null" />
+        </template>
+      </el-table-column>
+      <el-table-column label="报关字段（已填/共几项）" width="170" align="center">
+        <template #default="{ row }">
+          <JscStatusTag
+            v-if="row.customsFieldTotal"
+            domain="customsField"
+            :value="!!row.customsFieldComplete"
+            :text="`${row.customsFieldFilled}/${row.customsFieldTotal}`"
+          />
+          <span v-else>-</span>
+        </template>
+      </el-table-column>
+      <el-table-column label="操作" width="100" align="center" fixed="right">
+        <template #default="{ row }">
+          <!-- 改全部字段（jsc:product:update）或只改报关字段（jsc:product:update-customs-field）的人都能进 -->
+          <el-button
+            link
+            type="primary"
+            @click="openForm(row.id)"
+            v-hasPermi="['jsc:product:update', 'jsc:product:update-customs-field']"
+          >
+            编辑
+          </el-button>
+          <!-- 【查看选品记录】留到第 2 步（选品记录页做好后加） -->
+        </template>
+      </el-table-column>
+      <template #empty>
+        <JscEmptyState :text="JSC_EMPTY_HINT.product">
+          <el-button v-hasPermi="['jsc:product:import']" type="primary" @click="productImportRef?.open()">
+            <Icon icon="ep:upload" class="mr-5px" />导入
+          </el-button>
+        </JscEmptyState>
+      </template>
+    </el-table>
+    <Pagination
+      :total="total"
+      v-model:page="queryParams.pageNo"
+      v-model:limit="queryParams.pageSize"
+      @pagination="getList"
+    />
+  </ContentWrap>
+
+  <!-- 编辑弹窗（按字段组权限决定能改哪些） -->
+  <ProductForm ref="formRef" @success="getList" />
+
+  <!-- 导入商品（老商品，SKU 沿用原编码） -->
+  <JscImportDialog
+    ref="productImportRef"
+    title="导入商品"
+    templateName="商品导入模板.xlsx"
+    :get-template="ProductApi.getProductImportTemplate"
+    :importer="ProductApi.importProduct"
+    @success="getList"
+  />
+  <!-- 导入 HS 编码（HS 编码档案） -->
+  <JscImportDialog
+    ref="hsImportRef"
+    title="导入 HS 编码"
+    templateName="HS编码导入模板.xlsx"
+    :get-template="HsCodeApi.getHsCodeImportTemplate"
+    :importer="HsCodeApi.importHsCode"
+  />
+</template>
+
+<script setup lang="ts">
+import { useRoute } from 'vue-router'
+import download from '@/utils/download'
+import { erpNumberFormatter } from '@/utils/index'
+import * as ProductApi from '@/api/jsc/basedata/product'
+import * as HsCodeApi from '@/api/jsc/basedata/hs-code'
+import ProductForm from './ProductForm.vue'
+import ArchiveSelect from '@/views/jsc/components/ArchiveSelect.vue'
+import JscStatusTag from '@/views/jsc/components/JscStatusTag.vue'
+import JscRowWarnTag from '@/views/jsc/components/JscRowWarnTag.vue'
+import JscEmptyState from '@/views/jsc/components/JscEmptyState.vue'
+import JscNumberCard from '@/views/jsc/components/JscNumberCard.vue'
+import JscImportDialog from '@/views/jsc/components/JscImportDialog.vue'
+import { JSC_EMPTY_HINT, warnRowClassName } from '@/views/jsc/components/list'
+
+/** 运营 > 商品：正式商品档案。本期只做列表 + 编辑 + 两个导入弹窗（商品不新建） */
+defineOptions({ name: 'JscProduct' })
+
+const message = useMessage()
+const route = useRoute()
+
+// 是否商检筛选项：待确认 = HS 编码为空时 needInspection 为 null
+const inspectionOptions = [
+  { label: '是', value: 'yes' },
+  { label: '否', value: 'no' },
+  { label: '待确认', value: 'pending' }
+]
+
+const loading = ref(false)
+const exportLoading = ref(false)
+const list = ref<ProductApi.JscProductVO[]>([])
+const total = ref(0)
+/** 数字卡：报关字段没补齐 N 个（另查一次 total） */
+const missingCount = ref(0)
+const queryParams = reactive({
+  pageNo: 1,
+  pageSize: 10,
+  keyword: undefined as string | undefined,
+  categoryId: undefined as number | undefined,
+  supplierId: undefined as number | undefined,
+  inspectionState: undefined as string | undefined,
+  customsFieldComplete: undefined as boolean | undefined,
+  customsFieldMissing: undefined as boolean | undefined
+})
+const queryFormRef = ref()
+
+/** 把筛选表单里的值换成分页接口的参数（是否商检拆成两个布尔参数） */
+const toPageParams = () => {
+  const { inspectionState, ...rest } = queryParams
+  return {
+    ...rest,
+    needInspection: inspectionState === 'yes' ? true : inspectionState === 'no' ? false : undefined,
+    inspectionPending: inspectionState === 'pending' ? true : undefined
+  }
+}
+
+const getList = async () => {
+  loading.value = true
+  try {
+    const data = await ProductApi.getProductPage(toPageParams())
+    list.value = data.list
+    total.value = data.total
+  } finally {
+    loading.value = false
+  }
+}
+
+/** 数字卡的数：只数缺 HS 编码 / 是否商检的（由后端按 customsFieldMissing 判定） */
+const getMissingCount = async () => {
+  const data = await ProductApi.getProductPage({ pageNo: 1, pageSize: 1, customsFieldMissing: true })
+  missingCount.value = data.total
+}
+
+/** 点数字卡 = 按“报关字段没补齐”筛选；再点一次取消 */
+const toggleMissingFilter = () => {
+  queryParams.customsFieldMissing = queryParams.customsFieldMissing ? undefined : true
+  handleQuery()
+}
+
+/** 数字卡和“报关字段是否齐全”是两套口径（前者只数缺 HS / 是否商检），改后者时把数字卡的筛选去掉 */
+const onCompleteChange = () => {
+  queryParams.customsFieldMissing = undefined
+  handleQuery()
+}
+
+const handleQuery = () => {
+  queryParams.pageNo = 1
+  getList()
+}
+const resetQuery = () => {
+  queryFormRef.value.resetFields()
+  queryParams.customsFieldMissing = undefined
+  handleQuery()
+}
+
+const formRef = ref()
+const productImportRef = ref<InstanceType<typeof JscImportDialog>>()
+const hsImportRef = ref<InstanceType<typeof JscImportDialog>>()
+const openForm = (id: number) => {
+  formRef.value.open(id)
+}
+
+/** 导出当前筛选结果 */
+const handleExport = async () => {
+  try {
+    await message.exportConfirm()
+    exportLoading.value = true
+    const res = await ProductApi.exportProduct(toPageParams())
+    download.excel(res, '商品档案.xlsx')
+  } finally {
+    exportLoading.value = false
+  }
+}
+
+onMounted(async () => {
+  await getList()
+  // 带 ?id=<商品id> 进来（商品分类页右侧点商品）：直接打开这条的编辑弹窗
+  const id = Number(route.query.id)
+  if (id) {
+    openForm(id)
+  }
+  getMissingCount()
+})
+</script>

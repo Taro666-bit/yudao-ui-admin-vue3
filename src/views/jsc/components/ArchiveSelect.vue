@@ -1,0 +1,184 @@
+<template>
+  <div class="w-full">
+    <div class="flex w-full items-center gap-6px">
+      <!-- 商品分类：树选，只能选叶子 -->
+      <el-tree-select
+        v-if="isTree"
+        v-model="inner"
+        :data="treeData"
+        :props="treeProps"
+        node-key="id"
+        filterable
+        default-expand-all
+        :placeholder="placeholder"
+        :disabled="disabled"
+        :clearable="clearable"
+        :loading="loading"
+        class="min-w-0 flex-1"
+        @change="onChange"
+      />
+      <!-- 其它档案：下拉，可搜索 -->
+      <el-select
+        v-else
+        v-model="inner"
+        class="min-w-0 flex-1"
+        filterable
+        :clearable="clearable"
+        :filter-method="onFilter"
+        :placeholder="placeholder"
+        :disabled="disabled"
+        :loading="loading"
+        :no-data-text="noMatchText"
+        @change="onChange"
+        @visible-change="onVisibleChange"
+      >
+        <el-option v-for="item in filteredOptions" :key="item.id" :label="labelOf(item)" :value="item.id!" />
+        <!-- 商品：下拉底部“去「选品记录」提交”的链接留到第 2 步选品记录页上线后再加（第 14 批 #6，现在不留 404 链接） -->
+      </el-select>
+      <!-- 下拉右侧的“+”小按钮：只有四类档案、且持该档案的 create 标识才显示 -->
+      <el-button
+        v-if="showPlus"
+        v-hasPermi="[plusPermission]"
+        type="primary"
+        plain
+        title="新建"
+        @click="quickCreateRef?.open()"
+      >
+        <Icon icon="ep:plus" />
+      </el-button>
+    </div>
+    <ArchiveQuickCreate v-if="showPlus" ref="quickCreateRef" :archive="archive" @created="onCreated" />
+  </div>
+</template>
+
+<script setup lang="ts">
+import { handleTree } from '@/utils/tree'
+import { hasPermission } from '@/directives/permission/hasPermi'
+import ArchiveQuickCreate from './ArchiveQuickCreate.vue'
+import {
+  JSC_ARCHIVE_LABEL,
+  JSC_ARCHIVE_PLUS_PERMISSION,
+  JSC_ARCHIVE_TITLE,
+  getArchiveSimpleList,
+  type JscArchive,
+  type JscArchiveVO
+} from './archiveRegistry'
+
+/**
+ * 档案下拉 + 可选【+新建】。
+ * plusNew 只有供应商、服务商、收货人抬头、商品分类四类才生效（这里再挡一道：没在表里的档案即使传了也不显示）。
+ * 项目、店铺、海外仓、我方抬头、商品：搜索不到时下拉底部提示（noMatchText）。
+ */
+defineOptions({ name: 'ArchiveSelect' })
+
+const props = withDefaults(
+  defineProps<{
+    archive: JscArchive
+    modelValue?: number | null
+    /** 是否显示下拉右侧的 +（还要有该档案的 create 权限） */
+    plusNew?: boolean
+    /** +按钮用的权限标识，默认取该档案自己的 create 标识 */
+    plusPermission?: string
+    placeholder?: string
+    disabled?: boolean
+    clearable?: boolean
+    /** 取下拉数据时透传给后端的筛选（如收货人按目的国 countryCode） */
+    params?: Record<string, any>
+  }>(),
+  {
+    modelValue: undefined,
+    plusNew: false,
+    plusPermission: undefined,
+    placeholder: undefined,
+    disabled: false,
+    clearable: true,
+    params: undefined
+  }
+)
+
+const emit = defineEmits<{
+  'update:modelValue': [value: number | undefined]
+  change: [record: JscArchiveVO | undefined]
+}>()
+
+const loading = ref(false)
+const options = ref<JscArchiveVO[]>([])
+const keyword = ref('')
+const quickCreateRef = ref<InstanceType<typeof ArchiveQuickCreate>>()
+
+const isTree = computed(() => props.archive === 'category')
+const labelOf = (item: JscArchiveVO) => JSC_ARCHIVE_LABEL[props.archive](item) || String(item.id)
+const placeholder = computed(
+  () => props.placeholder ?? `请选择${JSC_ARCHIVE_TITLE[props.archive]}`
+)
+
+/** +新建：四类档案才有，且要有权限 */
+const plusPermission = computed(
+  () => props.plusPermission ?? JSC_ARCHIVE_PLUS_PERMISSION[props.archive] ?? ''
+)
+const showPlus = computed(
+  () =>
+    props.plusNew &&
+    !!JSC_ARCHIVE_PLUS_PERMISSION[props.archive] &&
+    (!plusPermission.value || hasPermission([plusPermission.value]))
+)
+
+/** 搜索不到时的提示（03：不放 +新建 的四类 → “请联系管理员添加”；带 +新建 的 → 点 + 新建；商品 → 第 2 步再换成去「选品记录」） */
+const noMatchText = computed(() => {
+  if (props.archive === 'product') return '没有找到该商品'
+  if (JSC_ARCHIVE_PLUS_PERMISSION[props.archive] && showPlus.value) return '没有找到？点右侧「+」新建'
+  return '没有找到？请联系管理员添加'
+})
+
+const filteredOptions = computed(() => {
+  const kw = keyword.value.trim().toLowerCase()
+  if (!kw) return options.value
+  return options.value.filter((item) => labelOf(item).toLowerCase().includes(kw))
+})
+const treeData = computed(() => (isTree.value ? handleTree(options.value as any[]) : []))
+/** 只能选叶子：有子节点的不让选 */
+const treeProps = {
+  label: 'name',
+  value: 'id',
+  children: 'children',
+  disabled: (data: JscArchiveVO) => !!(data.children && data.children.length)
+}
+
+const inner = computed({
+  get: () => props.modelValue ?? undefined,
+  set: (value: number | undefined) => emit('update:modelValue', value)
+})
+
+const onFilter = (query: string) => {
+  keyword.value = query
+}
+const onVisibleChange = (visible: boolean) => {
+  if (!visible) keyword.value = ''
+}
+const onChange = (value: number | undefined) => {
+  emit('change', options.value.find((item) => item.id === value))
+}
+
+const loadList = async () => {
+  loading.value = true
+  try {
+    options.value = (await getArchiveSimpleList(props.archive, props.params)) || []
+  } finally {
+    loading.value = false
+  }
+}
+defineExpose({ reload: loadList })
+
+/** +新建保存后：重新取数，自动选中刚建的那条（被筛选条件挡在下拉外的，也补进选项里，免得只显示 id） */
+const onCreated = async (record: JscArchiveVO) => {
+  await loadList()
+  if (record.id != null && !options.value.some((item) => item.id === record.id)) {
+    options.value.push(record)
+  }
+  inner.value = record.id
+  emit('change', record)
+}
+
+watch(() => props.params, loadList, { deep: true })
+onMounted(loadList)
+</script>

@@ -1,0 +1,88 @@
+/**
+ * 状态标签映射（03 〇节，五色只用于状态语义）：
+ *   红 danger  = 超期 / 差异 / 必须处理
+ *   黄 warning = 快到期 / 缺信息
+ *   绿 success = 完成 / 对得上
+ *   蓝 primary = 正常进行中
+ *   灰 info    = 不适用 / 已关闭
+ * '' = el-tag 默认色（03 写“默认色”或不属于五色语义的取值）
+ * 取值名照 04 2.6 的枚举；状态 → 文案 + 颜色集中在这张表，页面用 <JscStatusTag :domain :value />
+ */
+export type JscStatusTone = 'danger' | 'warning' | 'success' | 'info' | 'primary' | ''
+
+type StatusItem = Record<string, [JscStatusTone, string]>
+
+export const JSC_STATUS_MAP = {
+  // 档案启用 / 停用（CommonStatusEnum）：启用 = 默认色；停用 灰
+  commonStatus: { 0: ['', '启用'], 1: ['info', '停用'] },
+  // 选品审批：待主管审批 黄；待采购审批 黄；已通过 绿；未通过 灰
+  selection: {
+    WAIT_LEADER: ['warning', '待主管审批'],
+    WAIT_PURCHASER: ['warning', '待采购审批'],
+    APPROVED: ['success', '已通过'],
+    REJECTED: ['info', '未通过']
+  },
+  // 补货申请：待审核 黄；已通过 绿；未通过 灰
+  replenish: {
+    WAIT_AUDIT: ['warning', '待审核'],
+    APPROVED: ['success', '已通过'],
+    REJECTED: ['info', '未通过']
+  },
+  // 采购单单头：草稿 灰；进行中 蓝；已出完 绿
+  purchaseOrder: {
+    DRAFT: ['info', '草稿'],
+    IN_PROGRESS: ['primary', '进行中'],
+    FINISHED: ['success', '已出完']
+  },
+  // 船讯航程状态：未出运 灰；在途 蓝；已到港 黄；已完成 绿
+  vessel: {
+    NOT_DEPARTED: ['info', '未出运'],
+    IN_TRANSIT: ['primary', '在途'],
+    ARRIVED: ['warning', '已到港'],
+    COMPLETED: ['success', '已完成']
+  },
+  // 柜子状态：待装柜、待出运都是正常进行中 蓝
+  container: {
+    WAIT_LOAD: ['primary', '待装柜'],
+    READY: ['primary', '待出运']
+  },
+  // 采购合同（正报合同 / 买单结算单 / 散货结算单共用）：草稿 黄；已确认 绿；已作废 灰
+  contract: {
+    DRAFT: ['warning', '草稿'],
+    CONFIRMED: ['success', '已确认'],
+    CANCELLED: ['info', '已作废'],
+    REVOKED: ['info', '已作废（超管强制撤销）']
+  },
+  // 付款单（采购付款）：待付款 黄；已付款 绿；已作废 灰（到期日已过 → 红，由调用处用 overdue 域）
+  payment: {
+    UNPAID: ['warning', '待付款'],
+    PAID: ['success', '已付款'],
+    CANCELLED: ['info', '已作废']
+  },
+  // 物流子付款单：已确认 黄；已付款 绿；已作废 灰
+  subPayment: {
+    UNPAID: ['warning', '已确认'],
+    PAID: ['success', '已付款'],
+    CANCELLED: ['info', '已作废']
+  },
+  // 采购付款单已逾期
+  overdue: { true: ['danger', '已逾期'] },
+  // 散货单：在途 蓝；已到仓 绿；已撤回 灰
+  bulkOrder: {
+    IN_TRANSIT: ['primary', '在途'],
+    ARRIVED: ['success', '已到仓'],
+    WITHDRAWN: ['info', '已撤回']
+  },
+  // 是否商检：HS 编码为空时 null = 待确认（黄），不默认成“否”
+  needInspection: { true: ['', '是'], false: ['info', '否'], null: ['warning', '待确认'] },
+  // 报关字段：未满 黄；满 绿
+  customsField: { true: ['success', '已填齐'], false: ['warning', '未填齐'] },
+  // 三单核对：一致 绿；有差异 红；没核对 灰
+  docCheckResult: {
+    NONE: ['info', '未核对'],
+    CONSISTENT: ['success', '一致'],
+    DIFF: ['danger', '有差异']
+  }
+} satisfies Record<string, StatusItem>
+
+export type JscStatusDomain = keyof typeof JSC_STATUS_MAP
