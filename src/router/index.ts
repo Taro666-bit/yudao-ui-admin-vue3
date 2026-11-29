@@ -2,7 +2,6 @@ import type { App } from 'vue'
 import type { RouteRecordRaw } from 'vue-router'
 import { createRouter, createWebHistory } from 'vue-router'
 import remainingRouter from './modules/remaining'
-import jscRouter from './modules/jsc'
 import { restoreSocialRoute } from '@/utils/social'
 
 // 使用 createWebHashHistory 时，需要先还原第三方登录回调的目标路由，详见 buildSocialRedirectUri() 说明
@@ -12,7 +11,7 @@ restoreSocialRoute()
 const router = createRouter({
   history: createWebHistory(import.meta.env.VITE_BASE_PATH), // createWebHashHistory URL带#，createWebHistory URL不带#
   strict: true,
-  routes: [...remainingRouter, ...jscRouter] as RouteRecordRaw[],
+  routes: remainingRouter as RouteRecordRaw[],
   scrollBehavior: () => {
     // 新开标签时、返回标签时，滚动条回到顶部，否则会保留上次标签的滚动位置。
     const scrollbarWrap = document.querySelector('.v-layout-content-scrollbar .el-scrollbar__wrap')
