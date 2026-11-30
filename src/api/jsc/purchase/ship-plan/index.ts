@@ -1,0 +1,130 @@
+import request from '@/config/axios'
+import type { JscCloseSnapshotVO } from '@/api/jsc/purchase/order'
+
+/** 出货计划页签（第 3 步任务书 §3.2；tab 不传 = ready） */
+export type JscShipPlanTab =
+  | 'ready' // 货好待出
+  | 'noReady' // 待填货好
+  | 'diff' // 差量退回（本步恒为空）
+  | 'shipped' // 已出货
+  | 'finished' // 已出完
+  | 'closed' // 已关闭
+  | 'bulk' // 散货单（前端页签名；走 bulk-order/page，不走 ship-plan/page）
+
+/** 出货计划行 = 采购单行（任务书 §3.2 JscShipPlanItemRespVO；不含税点、账期、定金余额） */
+export interface JscShipPlanItemVO {
+  id: number // 采购单行 id
+  no: string // 采购单号
+  purchaseOrderId: number
+  poStatus: string // DRAFT / IN_PROGRESS / FINISHED
+  supplierId?: number | null
+  supplierName?: string
+  projectId: number
+  projectName?: string
+  shopId?: number | null
+  shopName?: string
+  warehouseId: number
+  warehouseName?: string
+  productId: number
+  productSku?: string
+  productName?: string
+  settleMethod?: string | null
+  qty: number // 采购数
+  shippedQty: number // 已出数
+  bulkQty: number // 已走散货数
+  loadedQty: number // 已装柜数
+  waitQty: number // 待出数
+  waitLoadQty: number // 待装柜数
+  price?: number | null // 不含税单价
+  demandMonth?: string | null
+  readyDate?: string | null // yyyy-MM-dd
+  closed: boolean
+  rowStatus: string // WAIT_SHIP / SHIPPED / FINISHED / CLOSED
+  closeSnapshot?: JscCloseSnapshotVO | null
+  createTime?: Date
+}
+
+/** 出货计划的数字卡 */
+export interface JscShipPlanCountVO {
+  readyCount: number
+  diffCount: number
+}
+
+/** 出货入参（任务书 §3.2.1） */
+export interface JscShipReqVO {
+  items: { itemId: number; qty: number; price?: number; readyDate?: string }[]
+  isBulk?: boolean
+  bulkInfo?: { forwarderId?: number | null; amount?: number | null; eta?: string | null; remark?: string | null }
+}
+
+/** 出货缺项类型（散货结算单草稿的缺项） */
+export type JscMissingFieldType = 'INVOICE_TITLE' | 'CN_NAME'
+
+/** 出货响应（任务书 §3.2.2） */
+export interface JscShipRespVO {
+  bulkOrderId: number | null
+  bulkOrderNo: string | null
+  missingFields: {
+    type: JscMissingFieldType
+    supplierId: number
+    supplierName?: string
+    sku?: string | null
+  }[]
+}
+
+/** 关闭预检结果（前端只显示 message） */
+export interface JscClosePreCheckVO {
+  ok: boolean
+  message: string
+}
+
+// 出货计划分页（tab 不传 = ready）
+export const getShipPlanPage = (
+  params: PageParam & {
+    tab?: JscShipPlanTab
+    no?: string
+    supplierId?: number
+    projectId?: number
+    productId?: number
+    warehouseId?: number
+    readyDateBegin?: string
+    readyDateEnd?: string
+  }
+) => {
+  return request.get<PageResult<JscShipPlanItemVO[]>>({ url: '/jsc/ship-plan/page', params })
+}
+
+// 数字卡：货好待出 N 行、差量退回待处理 N 行
+export const getShipPlanCount = (): Promise<JscShipPlanCountVO> => {
+  return request.get({ url: '/jsc/ship-plan/count' })
+}
+
+// 填货好日期（行内直接改）
+export const updateShipPlanReadyDate = (data: { itemId: number; readyDate: string }) => {
+  return request.put({ url: '/jsc/ship-plan/ready-date', data })
+}
+
+// 出货（isBulk = true 走散货；服务端再判 ship-bulk 权限）
+export const shipPlan = (data: JscShipReqVO): Promise<JscShipRespVO> => {
+  return request.put({ url: '/jsc/ship-plan/ship', data })
+}
+
+// 关闭预检：拿确认框文案
+export const getClosePreCheck = (itemId: number): Promise<JscClosePreCheckVO> => {
+  return request.get({ url: '/jsc/ship-plan/close-pre-check', params: { itemId } })
+}
+
+// 关闭行
+export const closeShipPlanRow = (itemId: number) => {
+  return request.put({ url: '/jsc/ship-plan/close', data: { itemId } })
+}
+
+// 撤销关闭（原因必填）
+export const reopenShipPlanRow = (data: { itemId: number; reason: string }) => {
+  return request.put({ url: '/jsc/ship-plan/reopen', data })
+}
+
+// 物流改行（第 4 步装柜弹窗里才有按钮；本步只导出函数，页面不调用）
+export const adjustShipPlanRow = (data: { itemId: number; newShippedQty: number; readyDate?: string }) => {
+  return request.put({ url: '/jsc/ship-plan/adjust-row', data })
+}

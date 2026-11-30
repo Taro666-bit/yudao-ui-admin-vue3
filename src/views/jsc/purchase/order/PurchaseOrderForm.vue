@@ -13,6 +13,15 @@
       :rules="formRules"
       label-width="110px"
     >
+      <!-- 供应商所在地区在退税风险名单 → 黄条，照常保存（只提醒不拦截） -->
+      <el-alert
+        v-if="taxRefundRisk"
+        class="mb-12px"
+        type="warning"
+        show-icon
+        :closable="false"
+        title="该供应商所在地区在退税风险名单内"
+      />
       <!-- 一、单头 -->
       <el-row>
         <el-col :span="8">
@@ -216,16 +225,21 @@
           </template>
         </el-table-column>
         <el-table-column label="已出数" width="80" align="right">
-          <template #default="{ row }">{{ formatNumber(row.shippedQty) }}</template>
+          <template #default="{ row }"><JscQtyChain :row="row" field="shippedQty" /></template>
         </el-table-column>
         <el-table-column label="待出数" width="80" align="right">
-          <template #default="{ row }">{{ formatNumber(waitQtyOf(row)) }}</template>
+          <!-- 已关闭的行显示“已关闭”+ 悬停“关闭时未出 X 件” -->
+          <template #default="{ row }"><JscQtyChain :row="row" field="waitQty" /></template>
         </el-table-column>
         <el-table-column label="已装柜数" width="90" align="right">
-          <template #default="{ row }">{{ formatNumber(row.loadedQty) }}</template>
+          <template #default="{ row }"><JscQtyChain :row="row" field="loadedQty" /></template>
+        </el-table-column>
+        <!-- 已走散货数（任务书 §0：行上显示已走散货数；待装柜数 = 已出数 − 已装柜数 − 已走散货数） -->
+        <el-table-column label="已走散货数" width="100" align="right">
+          <template #default="{ row }"><JscQtyChain :row="row" field="bulkQty" /></template>
         </el-table-column>
         <el-table-column label="待装柜数" width="90" align="right">
-          <template #default="{ row }">{{ formatNumber(waitLoadQtyOf(row)) }}</template>
+          <template #default="{ row }"><JscQtyChain :row="row" field="waitLoadQty" /></template>
         </el-table-column>
         <el-table-column label="体积(m³)" width="100" align="right">
           <template #default="{ row }">{{ formatNumber(volumeOf(row), 6) || '-' }}</template>
@@ -284,6 +298,7 @@ import * as SupplierApi from '@/api/jsc/basedata/supplier'
 import { hasPermission } from '@/directives/permission/hasPermi'
 import ArchiveSelect from '@/views/jsc/components/ArchiveSelect.vue'
 import type { JscArchiveVO } from '@/views/jsc/components/archiveRegistry'
+import JscQtyChain from '@/views/jsc/components/JscQtyChain.vue'
 import { useDirtyClose } from '@/views/jsc/components/useDirtyClose'
 import { formatAmount, formatNumber, formatPrice } from '@/views/jsc/components/format'
 
@@ -328,6 +343,8 @@ const strict = computed(() => formType.value === 'create' || submitting.value)
 
 /** 当前供应商的定金余额（只显示） */
 const depositBalance = ref<number | null | undefined>(undefined)
+/** 当前供应商所在地区在不在退税风险名单（表单顶部黄条；打开 / 换供应商时查） */
+const taxRefundRisk = ref(false)
 /** 税点、账期是不是人工改过（带出快照的标记：来自档案 / 已改） */
 const taxTouched = ref(false)
 const paymentTouched = ref(false)
@@ -396,15 +413,10 @@ const itemRules = computed(() => ({
 }))
 
 // ======================== 行上的只读数 ========================
-/** 已出完的行灰掉不能改 */
-const isRowLocked = (row: OrderItem) => (row.shippedQty || 0) >= (row.qty || 0) && (row.qty || 0) > 0
+/** 已出完的行、已关闭的行灰掉不能改、不能删 */
+const isRowLocked = (row: OrderItem) => !!row.closed || ((row.shippedQty || 0) >= (row.qty || 0) && (row.qty || 0) > 0)
 const itemRowClassName = ({ row }: { row: OrderItem }) => (isRowLocked(row) ? 'opacity-60' : '')
 
-/** 待出数 = 采购数 − 已出数 */
-const waitQtyOf = (row: OrderItem) => (row.qty ?? 0) - (row.shippedQty ?? 0)
-/** 待装柜数 = 已出数 − 已装柜数 − 已走散货数 */
-const waitLoadQtyOf = (row: OrderItem) =>
-  (row.shippedQty ?? 0) - (row.loadedQty ?? 0) - (row.bulkQty ?? 0)
 /** 体积 = 采购数 × 单件体积 */
 const volumeOf = (row: OrderItem) =>
   row.qty != null && row.unitVolume != null ? row.qty * row.unitVolume : null
@@ -437,11 +449,13 @@ const settleDefault = () =>
     ? JscSettleMethodEnum.BUYOUT
     : JscSettleMethodEnum.NORMAL
 
-/** 取供应商档案：定金余额只显示；applyDefaults = 把税点、账期、行上结算方式换成这家供应商的 */
+/** 取供应商档案：定金余额只显示；applyDefaults = 把税点、账期、行上结算方式换成这家供应商的；顺带查退税风险 */
 const loadSupplier = async (supplierId: number, applyDefaults: boolean) => {
   const supplier = await SupplierApi.getSupplier(supplierId)
   currentSupplier.value = supplier
   depositBalance.value = supplier.depositBalance ?? null
+  // 退税风险只提醒不拦截；接口报错不影响表单
+  taxRefundRisk.value = (await PurchaseOrderApi.checkTaxRefundRisk(supplierId).catch(() => null))?.taxRefundRisk ?? false
   if (!applyDefaults) return
   formData.value.taxPercent = supplier.taxPercent ?? undefined
   formData.value.paymentDays = supplier.paymentDays ?? undefined
@@ -456,6 +470,7 @@ const loadSupplier = async (supplierId: number, applyDefaults: boolean) => {
 const onSupplierChange = async (record: JscArchiveVO | undefined) => {
   currentSupplier.value = undefined
   depositBalance.value = undefined
+  taxRefundRisk.value = false
   if (record?.id != null) {
     await loadSupplier(record.id, true)
   }
@@ -509,6 +524,7 @@ const open = async (type: FormType, id?: number) => {
   submitting.value = false
   currentSupplier.value = undefined
   depositBalance.value = undefined
+  taxRefundRisk.value = false
   taxTouched.value = false
   paymentTouched.value = false
   resetForm()

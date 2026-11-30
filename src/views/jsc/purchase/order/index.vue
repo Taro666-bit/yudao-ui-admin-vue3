@@ -61,6 +61,16 @@
       <el-form-item>
         <el-button @click="handleQuery"><Icon icon="ep:search" class="mr-5px" /> 搜索</el-button>
         <el-button @click="resetQuery"><Icon icon="ep:refresh" class="mr-5px" /> 重置</el-button>
+        <!-- 导出当前筛选结果的全部 -->
+        <el-button
+          type="primary"
+          plain
+          :loading="exportLoading"
+          @click="handleExport"
+          v-hasPermi="['jsc:purchase-order:export']"
+        >
+          <Icon icon="ep:download" class="mr-5px" /> 导出
+        </el-button>
         <el-button type="primary" plain @click="formRef?.open('create')" v-hasPermi="['jsc:purchase-order:create']">
           <Icon icon="ep:plus" class="mr-5px" /> 新建
         </el-button>
@@ -159,6 +169,7 @@
 
 <script setup lang="ts">
 import { useRoute } from 'vue-router'
+import download from '@/utils/download'
 import { dateFormatter } from '@/utils/formatTime'
 import * as PurchaseOrderApi from '@/api/jsc/purchase/order'
 import type { JscPurchaseOrderVO } from '@/api/jsc/purchase/order'
@@ -182,6 +193,7 @@ const message = useMessage()
 const tab = ref<OrderTab>(route.query.tab === 'draft' ? 'draft' : 'inProgress')
 
 const loading = ref(false)
+const exportLoading = ref(false)
 const list = ref<JscPurchaseOrderVO[]>([])
 const total = ref(0)
 /** 正在提交的那一行（按钮转圈） */
@@ -199,17 +211,33 @@ const queryParams = reactive({
 })
 const queryFormRef = ref()
 
+/** 分页 / 导出共用的筛选参数（tab 不传 = 全部） */
+const toPageParams = () => ({
+  ...queryParams,
+  tab: tab.value === 'all' ? undefined : tab.value
+})
+
 const getList = async () => {
   loading.value = true
   try {
-    const data = await PurchaseOrderApi.getPurchaseOrderPage({
-      ...queryParams,
-      tab: tab.value === 'all' ? undefined : tab.value
-    })
+    const data = await PurchaseOrderApi.getPurchaseOrderPage(toPageParams())
     list.value = data.list
     total.value = data.total
   } finally {
     loading.value = false
+  }
+}
+
+/** 导出当前筛选结果（不带分页参数） */
+const handleExport = async () => {
+  try {
+    await message.exportConfirm()
+    exportLoading.value = true
+    const { pageNo, pageSize, ...params } = toPageParams()
+    const res = await PurchaseOrderApi.exportPurchaseOrder(params)
+    download.excel(res, '采购单.xlsx')
+  } finally {
+    exportLoading.value = false
   }
 }
 

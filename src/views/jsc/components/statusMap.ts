@@ -34,6 +34,23 @@ export const JSC_STATUS_MAP = {
     IN_PROGRESS: ['primary', '进行中'],
     FINISHED: ['success', '已出完']
   },
+  // 采购单行（采购单、出货计划共用；后端按实时数量算）：待出货 灰；已出货 蓝；已出完 绿；已关闭 灰
+  poRow: {
+    WAIT_SHIP: ['info', '待出货'],
+    SHIPPED: ['primary', '已出货'],
+    FINISHED: ['success', '已出完'],
+    CLOSED: ['info', '已关闭']
+  },
+  // 货进度阶段：待出货 灰；待装柜 蓝；未出运 灰；在途 蓝；已到港 黄；已完成 绿；已关闭 灰
+  cargoStage: {
+    WAIT_SHIP: ['info', '待出货'],
+    WAIT_LOAD: ['primary', '待装柜'],
+    NOT_DEPARTED: ['info', '未出运'],
+    IN_TRANSIT: ['primary', '在途'],
+    ARRIVED: ['warning', '已到港'],
+    COMPLETED: ['success', '已完成'],
+    CLOSED: ['info', '已关闭']
+  },
   // 船讯航程状态：未出运 灰；在途 蓝；已到港 黄；已完成 绿
   vessel: {
     NOT_DEPARTED: ['info', '未出运'],
@@ -72,6 +89,11 @@ export const JSC_STATUS_MAP = {
     IN_TRANSIT: ['primary', '在途'],
     ARRIVED: ['success', '已到仓'],
     WITHDRAWN: ['info', '已撤回']
+  },
+  // 散货结算单状态（散货单页签“货款付款状态”列）：未确认 灰；已确认 绿；null → 调用处显示“-”
+  bulkSettlement: {
+    DRAFT: ['info', '未确认'],
+    CONFIRMED: ['success', '已确认']
   },
   // 是否商检：HS 编码为空时 null = 待确认（黄），不默认成“否”
   needInspection: { true: ['', '是'], false: ['info', '否'], null: ['warning', '待确认'] },

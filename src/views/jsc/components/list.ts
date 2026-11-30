@@ -19,5 +19,7 @@ export const JSC_EMPTY_HINT = {
   product: '还没有商品。选品审批通过后会自动出现在这里，或点【导入】现有商品。',
   selection: '还没有选品记录。点【提交选品】记下第一个想卖的品。',
   replenish: '还没有补货申请。点【提交申请】发起第一张。',
-  purchaseOrder: '还没有采购单。点【新建】下第一张，或去「补货申请」转采购单。'
+  purchaseOrder: '还没有采购单。点【新建】下第一张，或去「补货申请」转采购单。',
+  shipPlan: '没有货好待出的行。等供应商通知货好后，先填货好日期。',
+  cargoProgress: '这个项目还没有在途的货。'
 } as const

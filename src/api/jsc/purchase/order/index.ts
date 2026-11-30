@@ -12,6 +12,15 @@ export enum JscPurchaseOrderSourceTypeEnum {
   REPLENISH = 'REPLENISH' // 补货申请转来
 }
 
+/** 关闭快照（未关闭的行后端返回 null；悬停文案“关闭时未出 X 件”的 X = pendingQtyBefore） */
+export interface JscCloseSnapshotVO {
+  qty: number
+  shippedQtyBefore: number
+  loadedQty: number
+  bulkQty: number
+  pendingQtyBefore: number
+}
+
 /** 采购单行（04 表 20 jsc_purchase_order_item） */
 export interface JscPurchaseOrderItemVO {
   id?: number
@@ -21,16 +30,18 @@ export interface JscPurchaseOrderItemVO {
   unitVolume?: number | null // 单件体积（立方米），带出商品
   grossWeight?: number | null // 单件毛重（千克），带出商品
   qty: number // 采购数
-  shippedQty?: number // 已出数（只读；本步恒为 0）
-  bulkQty?: number // 已走散货数（只读；本步恒为 0）
-  loadedQty?: number // 已装柜数（只读；本步恒为 0）
-  waitQty?: number // 待出数 = 采购数 − 已出数
+  shippedQty?: number // 已出数（只读）
+  bulkQty?: number // 已走散货数（只读）
+  loadedQty?: number // 已装柜数（只读）
+  waitQty?: number // 待出数 = 采购数 − 已出数（已关闭的行仍返回这个数，前端显示“已关闭”、不显示数字）
   waitLoadQty?: number // 待装柜数
   settleMethod?: string | null // JscSettleMethodEnum
   price?: number | null // 不含税单价
   demandMonth?: string // 需求时间 yyyy-MM
   readyDate?: string | null // 货好日期（本页只显示）
   closed?: boolean
+  rowStatus?: string // WAIT_SHIP / SHIPPED / FINISHED / CLOSED（后端按实时数量算）
+  closeSnapshot?: JscCloseSnapshotVO | null
   volume?: number | null // 采购数 × 单件体积
   weight?: number | null // 采购数 × 单件毛重（商品缺重量时为空）
   remark?: string
@@ -132,4 +143,22 @@ export const submitPurchaseOrder = (id: number) => {
 // 删除（仅草稿，或所有行已出数 = 0；不满足由后端拦）
 export const deletePurchaseOrder = (id: number) => {
   return request.delete({ url: '/jsc/purchase-order/delete', params: { id } })
+}
+
+// 导出当前筛选结果的全部（不带 pageNo / pageSize）
+export const exportPurchaseOrder = (params: Record<string, any>) => {
+  return request.download({ url: '/jsc/purchase-order/export', params })
+}
+
+/** 退税风险检查结果 */
+export interface JscTaxRefundRiskVO {
+  supplierId: number
+  taxRefundRisk: boolean
+  cityId?: number | null
+  cityName?: string | null
+}
+
+// 检查供应商所在地区是否在退税风险名单（表单打开 / 换供应商时调，只提醒不拦截）
+export const checkTaxRefundRisk = (supplierId: number): Promise<JscTaxRefundRiskVO> => {
+  return request.get({ url: '/jsc/purchase-order/check-tax-refund-risk', params: { supplierId } })
 }
