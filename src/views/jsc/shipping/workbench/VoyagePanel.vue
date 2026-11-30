@@ -68,8 +68,8 @@
       </div>
     </ContentWrap>
 
-    <!-- 区块 2：资料档案袋（锚点 = 船讯；提单号是资料的属性） -->
-    <ContentWrap title="资料档案袋">
+    <!-- 区块 2：资料档案袋（锚点 = 船讯；提单号是资料的属性）。没有 jsc:archive:query 的角色（如采购助理）整块不显示 -->
+    <ContentWrap v-if="canQueryArchive" title="资料档案袋">
       <template #header>
         <span class="text-13px text-gray-500">完整度 <b :class="{ 'text-red-500': completeness.uploaded < completeness.total }">{{ completeness.uploaded }}</b> / {{ completeness.total }}</span>
       </template>
@@ -185,6 +185,7 @@ import * as ChecklistApi from '@/api/jsc/shipping/clearance-checklist'
 import type { JscClearanceChecklistItemVO } from '@/api/jsc/shipping/clearance-checklist'
 import * as ContainerApi from '@/api/jsc/shipping/container'
 import type { JscVesselDetailVO } from '@/api/jsc/shipping/vessel'
+import { checkPermi } from '@/utils/permission'
 import JscEmptyState from '@/views/jsc/components/JscEmptyState.vue'
 import { JSC_EMPTY_HINT } from '@/views/jsc/components/list'
 import ArchiveUploadDialog from './dialogs/ArchiveUploadDialog.vue'
@@ -280,9 +281,12 @@ const archiveLoading = ref(false)
 const archives = ref<JscArchiveFileVO[]>([])
 const completeness = reactive<{ total: number; uploaded: number; items: JscArchiveCompletenessVO['items'] }>({ total: 0, uploaded: 0, items: [] })
 const uploadRef = ref<InstanceType<typeof ArchiveUploadDialog>>()
+/** 档案袋两个接口都要 jsc:archive:query；没权限的角色整块不显示、也不调接口
+ *  （芋道 axios 拦截器对 code≠0 一律弹红通知，.catch 拦不住通知——12-01 shot-step5 抓到：采购助理进页签④弹 2 次） */
+const canQueryArchive = checkPermi(['jsc:archive:query'])
 
 const loadArchives = async () => {
-  if (!props.vessel) return
+  if (!props.vessel || !canQueryArchive) return
   archiveLoading.value = true
   try {
     const [list, c] = await Promise.all([
