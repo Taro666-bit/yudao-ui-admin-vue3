@@ -1,0 +1,135 @@
+import request from '@/config/axios'
+
+/** 结算方式（04 表 20 settle_method） */
+export enum JscSettleMethodEnum {
+  NORMAL = 'NORMAL', // 正报
+  BUYOUT = 'BUYOUT' // 买单
+}
+
+/** 来源（04 表 19 source_type） */
+export enum JscPurchaseOrderSourceTypeEnum {
+  MANUAL = 'MANUAL', // 手工新建
+  REPLENISH = 'REPLENISH' // 补货申请转来
+}
+
+/** 采购单行（04 表 20 jsc_purchase_order_item） */
+export interface JscPurchaseOrderItemVO {
+  id?: number
+  productId: number
+  productSku?: string
+  productName?: string
+  unitVolume?: number | null // 单件体积（立方米），带出商品
+  grossWeight?: number | null // 单件毛重（千克），带出商品
+  qty: number // 采购数
+  shippedQty?: number // 已出数（只读；本步恒为 0）
+  bulkQty?: number // 已走散货数（只读；本步恒为 0）
+  loadedQty?: number // 已装柜数（只读；本步恒为 0）
+  waitQty?: number // 待出数 = 采购数 − 已出数
+  waitLoadQty?: number // 待装柜数
+  settleMethod?: string | null // JscSettleMethodEnum
+  price?: number | null // 不含税单价
+  demandMonth?: string // 需求时间 yyyy-MM
+  readyDate?: string | null // 货好日期（本页只显示）
+  closed?: boolean
+  volume?: number | null // 采购数 × 单件体积
+  weight?: number | null // 采购数 × 单件毛重（商品缺重量时为空）
+  remark?: string
+}
+
+/** 采购单（04 表 19 jsc_purchase_order）。字段照第 2 步任务书 §3.3 */
+export interface JscPurchaseOrderVO {
+  id?: number
+  no: string // 采购单号 PO-日期-流水
+  supplierId?: number | null
+  supplierName?: string
+  supplierTaxRefundRisk?: boolean
+  projectId: number
+  projectName?: string
+  shopId?: number | null
+  shopName?: string
+  warehouseId: number
+  warehouseName?: string
+  sourceType: string // JscPurchaseOrderSourceTypeEnum
+  replenishId?: number | null
+  taxPercent?: number | null
+  paymentDays?: number | null
+  depositBalance?: number | null
+  status: string // DRAFT / IN_PROGRESS / FINISHED
+  submitTime?: Date | null
+  remark?: string
+  skuCount?: number
+  qtyTotal?: number
+  shippedQtyTotal?: number
+  itemCount?: number
+  finishedItemCount?: number
+  creatorName?: string
+  createTime?: Date
+  items?: JscPurchaseOrderItemVO[] // 详情返回；分页不带
+}
+
+/** 页签取值 */
+export type JscPurchaseOrderTab = 'draft' | 'inProgress' | 'finished'
+
+/** 采购单分页（列表不带 items）：tab 不传 = 全部；都按创建时间从晚到早 */
+export const getPurchaseOrderPage = (params: PageParam & Record<string, any>) => {
+  return request.get<PageResult<JscPurchaseOrderVO[]>>({ url: '/jsc/purchase-order/page', params })
+}
+
+// 采购单详情（含 items）
+export const getPurchaseOrder = (id: number): Promise<JscPurchaseOrderVO> => {
+  return request.get({ url: '/jsc/purchase-order/get', params: { id } })
+}
+
+// 手工新建（保存即进行中；校验同 submit：单头有供应商、每行商品有 HS 编码，由后端报错）
+export const createPurchaseOrder = (data: {
+  supplierId: number
+  projectId: number
+  shopId?: number
+  warehouseId: number
+  taxPercent?: number
+  paymentDays?: number
+  remark?: string
+  items: {
+    productId: number
+    qty: number
+    settleMethod: string
+    price: number
+    demandMonth: string
+    remark?: string
+  }[]
+}): Promise<number> => {
+  return request.post({ url: '/jsc/purchase-order/create', data })
+}
+
+// 编辑（items 整体替换：带 id 的是改、不带的是加、没出现的是删）
+export const updatePurchaseOrder = (data: {
+  id: number
+  supplierId?: number | null
+  projectId: number
+  shopId?: number | null
+  warehouseId: number
+  taxPercent?: number | null
+  paymentDays?: number | null
+  remark?: string
+  items: {
+    id?: number
+    productId: number
+    qty: number
+    settleMethod?: string | null
+    price?: number | null
+    demandMonth?: string | null
+    remark?: string
+  }[]
+}) => {
+  return request.put({ url: '/jsc/purchase-order/update', data })
+}
+
+// 草稿提交（两项校验由后端报错）
+export const submitPurchaseOrder = (id: number) => {
+  return request.put({ url: '/jsc/purchase-order/submit', data: { id } })
+}
+
+// 删除（仅草稿，或所有行已出数 = 0；不满足由后端拦）
+export const deletePurchaseOrder = (id: number) => {
+  return request.delete({ url: '/jsc/purchase-order/delete', params: { id } })
+}

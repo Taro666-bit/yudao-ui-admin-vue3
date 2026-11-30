@@ -25,7 +25,9 @@
         </el-col>
         <el-col :span="8">
           <el-form-item label="分类" prop="categoryId">
-            <ArchiveSelect archive="category" v-model="formData.categoryId" plus-new :disabled="!canEditBase" />
+            <!-- 只改报关字段的人（采购、采购助理、物流）没有分类查询权限：直接显示分类名，不下拉 -->
+            <ArchiveSelect v-if="canEditBase" archive="category" v-model="formData.categoryId" plus-new />
+            <el-input v-else :model-value="formData.categoryName" disabled />
           </el-form-item>
         </el-col>
         <el-col :span="6">

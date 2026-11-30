@@ -1,120 +1,211 @@
 <template>
+  <!-- ① 页签 + ② 筛选：采购单号、供应商、项目、店铺、目的海外仓、SKU、状态（本页无待办卡片） -->
   <ContentWrap>
-    <!-- 搜索工作栏 -->
-    <el-form class="-mb-15px" :model="queryParams" ref="queryFormRef" :inline="true" label-width="80px">
+    <el-tabs v-model="tab" class="-mb-15px" @tab-change="onTabChange">
+      <el-tab-pane label="草稿" name="draft" />
+      <el-tab-pane label="进行中" name="inProgress" />
+      <el-tab-pane label="已出完" name="finished" />
+      <el-tab-pane label="全部" name="all" />
+    </el-tabs>
+    <el-form
+      class="-mb-15px"
+      :model="queryParams"
+      ref="queryFormRef"
+      :inline="true"
+      label-width="100px"
+    >
       <el-form-item label="采购单号" prop="no">
-        <el-input v-model="queryParams.no" placeholder="请输入采购单号" clearable @keyup.enter="handleQuery" class="!w-200px" />
+        <el-input
+          v-model="queryParams.no"
+          placeholder="请输入采购单号"
+          clearable
+          @keyup.enter="handleQuery"
+          class="!w-240px"
+        />
       </el-form-item>
       <el-form-item label="供应商" prop="supplierId">
-        <el-select v-model="queryParams.supplierId" clearable filterable placeholder="请选择供应商" class="!w-200px">
-          <el-option v-for="item in supplierList" :key="item.id" :label="item.name" :value="item.id" />
-        </el-select>
+        <div class="!w-240px">
+          <ArchiveSelect archive="supplier" v-model="queryParams.supplierId" />
+        </div>
       </el-form-item>
       <el-form-item label="项目" prop="projectId">
-        <el-select v-model="queryParams.projectId" clearable placeholder="请选择项目" class="!w-180px">
-          <el-option v-for="item in projectList" :key="item.id" :label="item.name" :value="item.id" />
-        </el-select>
+        <div class="!w-240px">
+          <ArchiveSelect archive="project" v-model="queryParams.projectId" />
+        </div>
       </el-form-item>
-      <el-form-item label="出货方式" prop="shipType">
-        <el-select v-model="queryParams.shipType" clearable placeholder="请选择" class="!w-140px">
-          <el-option label="正报" :value="1" />
-          <el-option label="买单" :value="2" />
+      <el-form-item label="店铺" prop="shopId">
+        <div class="!w-240px">
+          <ArchiveSelect archive="shop" v-model="queryParams.shopId" />
+        </div>
+      </el-form-item>
+      <el-form-item label="目的海外仓" prop="warehouseId">
+        <div class="!w-240px">
+          <ArchiveSelect archive="warehouse" v-model="queryParams.warehouseId" />
+        </div>
+      </el-form-item>
+      <el-form-item label="SKU" prop="productId">
+        <div class="!w-240px">
+          <ArchiveSelect archive="product" v-model="queryParams.productId" />
+        </div>
+      </el-form-item>
+      <el-form-item label="状态" prop="status">
+        <el-select v-model="queryParams.status" placeholder="请选择" clearable class="!w-240px">
+          <el-option
+            v-for="(item, key) in JSC_STATUS_MAP.purchaseOrder"
+            :key="key"
+            :label="item[1]"
+            :value="key"
+          />
         </el-select>
       </el-form-item>
       <el-form-item>
         <el-button @click="handleQuery"><Icon icon="ep:search" class="mr-5px" /> 搜索</el-button>
         <el-button @click="resetQuery"><Icon icon="ep:refresh" class="mr-5px" /> 重置</el-button>
-        <el-button type="primary" plain @click="openForm('create')">
-          <Icon icon="ep:plus" class="mr-5px" /> 新增
+        <el-button type="primary" plain @click="formRef?.open('create')" v-hasPermi="['jsc:purchase-order:create']">
+          <Icon icon="ep:plus" class="mr-5px" /> 新建
         </el-button>
       </el-form-item>
     </el-form>
   </ContentWrap>
 
-  <!-- 列表 -->
+  <!-- ③ 列表：草稿单头供应商空着 → 整行标黄 -->
   <ContentWrap>
-    <el-table v-loading="loading" :data="list" :stripe="true" :show-overflow-tooltip="true">
-      <el-table-column min-width="170" label="采购单号" align="center" prop="no" />
-      <el-table-column min-width="180" label="供应商" align="center">
-        <template #default="{ row }">{{ supplierName(row.supplierId) }}</template>
-      </el-table-column>
-      <el-table-column label="项目" align="center" width="110">
-        <template #default="{ row }">{{ projectName(row.projectId) }}</template>
-      </el-table-column>
-      <el-table-column label="店铺" align="center" width="130">
-        <template #default="{ row }">{{ shopName(row.shopId) || '-' }}</template>
-      </el-table-column>
-      <el-table-column label="目的仓" align="center" width="130">
-        <template #default="{ row }">{{ warehouseName(row.warehouseId) }}</template>
-      </el-table-column>
-      <el-table-column label="出货方式" align="center" width="90">
+    <el-table v-loading="loading" :data="list" :row-class-name="rowClassName">
+      <el-table-column label="采购单号" prop="no" width="170" />
+      <el-table-column label="供应商" min-width="180" show-overflow-tooltip>
         <template #default="{ row }">
-          <el-tag :type="row.shipType === 1 ? 'success' : 'warning'">{{ row.shipType === 1 ? '正报' : '买单' }}</el-tag>
+          <template v-if="row.supplierId">{{ row.supplierName || '-' }}</template>
+          <!-- 补货转来的草稿，上一次采购的那家和默认供应商都没有 → 等采购在单头选 -->
+          <el-tag v-else type="warning" :disable-transitions="true">待选供应商</el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="税点" align="center" width="70">
-        <template #default="{ row }">{{ row.taxPercent }}%</template>
+      <el-table-column label="项目" prop="projectName" min-width="120" show-overflow-tooltip />
+      <el-table-column label="店铺" min-width="120" show-overflow-tooltip>
+        <template #default="{ row }">{{ row.shopName || '-' }}</template>
       </el-table-column>
-      <el-table-column label="账期" align="center" width="80">
-        <template #default="{ row }">{{ row.accountPeriod === 0 ? '全款结' : row.accountPeriod + '天' }}</template>
+      <el-table-column label="目的海外仓" prop="warehouseName" min-width="140" show-overflow-tooltip />
+      <el-table-column label="SKU 数" prop="skuCount" width="80" align="right" />
+      <el-table-column label="采购数合计" width="100" align="right">
+        <template #default="{ row }">{{ formatNumber(row.qtyTotal) }}</template>
       </el-table-column>
-      <el-table-column label="SKU数" align="center" width="80">
-        <template #default="{ row }">{{ row.items.length }}</template>
+      <el-table-column label="已出数合计" width="100" align="right">
+        <template #default="{ row }">{{ formatNumber(row.shippedQtyTotal) }}</template>
       </el-table-column>
-      <el-table-column label="总数量" align="center" width="100">
-        <template #default="{ row }">{{ row.items.reduce((s: number, i: any) => s + i.count, 0) }}</template>
+      <el-table-column label="行进度（已出完行/总行）" width="150" align="center">
+        <template #default="{ row }">{{ row.finishedItemCount ?? 0 }}/{{ row.itemCount ?? 0 }}</template>
       </el-table-column>
-      <el-table-column label="备注" align="center" prop="remark" min-width="120" />
-      <el-table-column label="创建时间" align="center" prop="createTime" width="160" />
-      <el-table-column label="操作" align="center" fixed="right" width="150">
+      <el-table-column label="创建人" prop="creatorName" width="100" />
+      <el-table-column label="创建时间" prop="createTime" width="160" :formatter="dateFormatter" />
+      <el-table-column label="单头状态" width="90" align="center">
         <template #default="{ row }">
-          <el-button link type="primary" @click="openForm('detail', row.id)">详情</el-button>
-          <el-button link type="primary" @click="openForm('update', row.id)" :disabled="isLocked(row)">编辑</el-button>
-          <el-button link type="danger" @click="handleDelete(row.id)" :disabled="isLocked(row)">删除</el-button>
+          <JscStatusTag domain="purchaseOrder" :value="row.status" />
         </template>
       </el-table-column>
+      <el-table-column label="操作" width="210" align="center" fixed="right">
+        <template #default="{ row }">
+          <el-button link type="primary" @click="formRef?.open('view', row.id)">查看</el-button>
+          <!-- 已出完的单不再有可改的行 -->
+          <el-button
+            v-if="row.status !== 'FINISHED'"
+            link
+            type="primary"
+            @click="formRef?.open('update', row.id)"
+            v-hasPermi="['jsc:purchase-order:update']"
+          >
+            编辑
+          </el-button>
+          <!-- 草稿【提交】：补齐供应商、价格、需求时间后生效；两项校验由后端报错 -->
+          <el-button
+            v-if="row.status === 'DRAFT'"
+            link
+            type="primary"
+            :loading="submittingId === row.id"
+            @click="handleSubmit(row)"
+            v-hasPermi="['jsc:purchase-order:submit']"
+          >
+            提交
+          </el-button>
+          <!-- 仅草稿，或所有行已出数 = 0 才能删；不满足由后端拦 -->
+          <el-button
+            v-if="row.status === 'DRAFT' || !row.shippedQtyTotal"
+            link
+            type="danger"
+            @click="handleDelete(row)"
+            v-hasPermi="['jsc:purchase-order:delete']"
+          >
+            删除
+          </el-button>
+        </template>
+      </el-table-column>
+      <template #empty>
+        <JscEmptyState :text="JSC_EMPTY_HINT.purchaseOrder">
+          <el-button v-hasPermi="['jsc:purchase-order:create']" type="primary" @click="formRef?.open('create')">
+            <Icon icon="ep:plus" class="mr-5px" />新建
+          </el-button>
+        </JscEmptyState>
+      </template>
     </el-table>
-    <Pagination :total="total" v-model:page="queryParams.pageNo" v-model:limit="queryParams.pageSize" @pagination="getList" />
+    <Pagination
+      :total="total"
+      v-model:page="queryParams.pageNo"
+      v-model:limit="queryParams.pageSize"
+      @pagination="getList"
+    />
   </ContentWrap>
 
-  <!-- 表单弹窗 -->
+  <!-- 新建 / 编辑 / 查看弹窗 -->
   <PurchaseOrderForm ref="formRef" @success="getList" />
 </template>
 
 <script setup lang="ts">
-import { PurchaseOrderApi } from '@/api/jsc/purchase'
-import { BaseDataApi } from '@/api/jsc/baseData'
-import type { PurchaseOrderVO, SupplierVO, ProjectVO, ShopVO, WarehouseVO } from '@/api/jsc/types'
+import { useRoute } from 'vue-router'
+import { dateFormatter } from '@/utils/formatTime'
+import * as PurchaseOrderApi from '@/api/jsc/purchase/order'
+import type { JscPurchaseOrderVO } from '@/api/jsc/purchase/order'
 import PurchaseOrderForm from './PurchaseOrderForm.vue'
+import ArchiveSelect from '@/views/jsc/components/ArchiveSelect.vue'
+import JscStatusTag from '@/views/jsc/components/JscStatusTag.vue'
+import JscEmptyState from '@/views/jsc/components/JscEmptyState.vue'
+import { JSC_EMPTY_HINT } from '@/views/jsc/components/list'
+import { JSC_STATUS_MAP } from '@/views/jsc/components/statusMap'
+import { formatNumber } from '@/views/jsc/components/format'
 
-/** JSC 采购单列表（标杆页面） */
+type OrderTab = PurchaseOrderApi.JscPurchaseOrderTab | 'all'
+
+/** 采购 > 采购单：手工新建保存即进行中；补货转来的草稿补齐后点【提交】才生效 */
 defineOptions({ name: 'JscPurchaseOrder' })
 
+const route = useRoute()
 const message = useMessage()
 
-const loading = ref(true)
-const list = ref<PurchaseOrderVO[]>([])
+/** 默认看“进行中”（还有没出完的行）；带 ?tab=draft 进来（补货申请转采购单后）就看草稿 */
+const tab = ref<OrderTab>(route.query.tab === 'draft' ? 'draft' : 'inProgress')
+
+const loading = ref(false)
+const list = ref<JscPurchaseOrderVO[]>([])
 const total = ref(0)
-const queryParams = reactive({ pageNo: 1, pageSize: 10, no: undefined, supplierId: undefined, projectId: undefined, shipType: undefined })
+/** 正在提交的那一行（按钮转圈） */
+const submittingId = ref<number>()
+const queryParams = reactive({
+  pageNo: 1,
+  pageSize: 10,
+  no: undefined as string | undefined,
+  supplierId: undefined as number | undefined,
+  projectId: undefined as number | undefined,
+  shopId: undefined as number | undefined,
+  warehouseId: undefined as number | undefined,
+  productId: undefined as number | undefined,
+  status: undefined as string | undefined
+})
 const queryFormRef = ref()
-
-const supplierList = ref<SupplierVO[]>([])
-const projectList = ref<ProjectVO[]>([])
-const shopList = ref<ShopVO[]>([])
-const warehouseList = ref<WarehouseVO[]>([])
-
-const supplierName = (id: number) => supplierList.value.find((s) => s.id === id)?.name || id
-const projectName = (id: number) => projectList.value.find((p) => p.id === id)?.name || id
-const shopName = (id?: number) => (id ? shopList.value.find((s) => s.id === id)?.name : '')
-const warehouseName = (id: number) => warehouseList.value.find((w) => w.id === id)?.name || id
-
-/** 出货后锁定（任一行有已出数即锁定，5.2） */
-const isLocked = (row: PurchaseOrderVO) => row.items.some((i) => i.shippedCount > 0)
 
 const getList = async () => {
   loading.value = true
   try {
-    const data = await PurchaseOrderApi.getPurchaseOrderPage(queryParams)
+    const data = await PurchaseOrderApi.getPurchaseOrderPage({
+      ...queryParams,
+      tab: tab.value === 'all' ? undefined : tab.value
+    })
     list.value = data.list
     total.value = data.total
   } finally {
@@ -122,26 +213,49 @@ const getList = async () => {
   }
 }
 
-const handleQuery = () => { queryParams.pageNo = 1; getList() }
-const resetQuery = () => { queryFormRef.value.resetFields(); handleQuery() }
+const onTabChange = () => {
+  queryParams.pageNo = 1
+  getList()
+}
 
-const formRef = ref()
-const openForm = (type: string, id?: number) => { formRef.value.open(type, id) }
+const handleQuery = () => {
+  queryParams.pageNo = 1
+  getList()
+}
+const resetQuery = () => {
+  queryFormRef.value.resetFields()
+  handleQuery()
+}
 
-const handleDelete = async (id: number) => {
+/** 草稿单头供应商空着 → 整行标黄（原因写在供应商一栏） */
+const rowClassName = ({ row }: { row: JscPurchaseOrderVO }) =>
+  row.status === 'DRAFT' && !row.supplierId ? 'jsc-row-warn' : ''
+
+const formRef = ref<InstanceType<typeof PurchaseOrderForm>>()
+
+/** 草稿【提交】：单头有供应商 + 每行商品有 HS 编码 + 价格、需求时间已补齐，缺了后端报错弹出 */
+const handleSubmit = async (row: JscPurchaseOrderVO) => {
+  submittingId.value = row.id
   try {
-    await message.delConfirm()
-    await PurchaseOrderApi.deletePurchaseOrder([id])
+    await PurchaseOrderApi.submitPurchaseOrder(row.id!)
+    message.success('已提交')
+    getList()
+  } finally {
+    submittingId.value = undefined
+  }
+}
+
+/** 【删除】→ 二次确认 → 删除（不满足条件由后端拦并提示） */
+const handleDelete = async (row: JscPurchaseOrderVO) => {
+  try {
+    await message.delConfirm('确定删除？')
+    await PurchaseOrderApi.deletePurchaseOrder(row.id!)
     message.success('删除成功')
-    await getList()
+    getList()
   } catch {}
 }
 
-onMounted(async () => {
-  await getList()
-  supplierList.value = await BaseDataApi.getSupplierList()
-  projectList.value = await BaseDataApi.getProjectList()
-  shopList.value = await BaseDataApi.getShopList()
-  warehouseList.value = await BaseDataApi.getWarehouseList()
+onMounted(() => {
+  getList()
 })
 </script>

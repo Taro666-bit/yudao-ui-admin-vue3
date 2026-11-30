@@ -18,7 +18,7 @@
       :model="queryParams"
       ref="queryFormRef"
       :inline="true"
-      label-width="110px"
+      label-width="auto"
     >
       <el-form-item label="SKU / 品名" prop="keyword">
         <el-input
@@ -29,7 +29,7 @@
           class="!w-240px"
         />
       </el-form-item>
-      <el-form-item label="分类" prop="categoryId">
+      <el-form-item v-if="canQueryCategory" label="分类" prop="categoryId">
         <div class="!w-240px">
           <ArchiveSelect archive="category" v-model="queryParams.categoryId" />
         </div>
@@ -89,11 +89,11 @@
         <template #default="{ row }">{{ row.length }} × {{ row.width }} × {{ row.height }}</template>
       </el-table-column>
       <el-table-column label="单件体积(m³)" width="130" align="center">
-        <template #default="{ row }">{{ erpNumberFormatter(row.unitVolume, 6) }}</template>
+        <template #default="{ row }">{{ formatNumber(row.unitVolume, 6) }}</template>
       </el-table-column>
       <el-table-column label="净重 / 毛重（千克）" width="170" align="center">
         <template #default="{ row }">
-          {{ erpNumberFormatter(row.netWeight, 4) }} / {{ erpNumberFormatter(row.grossWeight, 4) }}
+          {{ formatNumber(row.netWeight, 4) || '-' }} / {{ formatNumber(row.grossWeight, 4) || '-' }}
         </template>
       </el-table-column>
       <el-table-column label="每箱装数" prop="packQty" width="100" align="center" />
@@ -122,7 +122,7 @@
           <span v-else>-</span>
         </template>
       </el-table-column>
-      <el-table-column label="操作" width="100" align="center" fixed="right">
+      <el-table-column label="操作" width="220" align="center" fixed="right">
         <template #default="{ row }">
           <!-- 改全部字段（jsc:product:update）或只改报关字段（jsc:product:update-customs-field）的人都能进 -->
           <el-button
@@ -133,7 +133,16 @@
           >
             编辑
           </el-button>
-          <!-- 【查看选品记录】留到第 2 步（选品记录页做好后加） -->
+          <!-- 【查看选品记录】→ 选品记录页该条（选品页带 ?id= 会直接打开【查看】弹窗）；导入的老商品没有 -->
+          <el-button
+            v-if="row.selectionId"
+            link
+            type="primary"
+            @click="goSelection(row.selectionId)"
+            v-hasPermi="['jsc:selection:query']"
+          >
+            查看选品记录
+          </el-button>
         </template>
       </el-table-column>
       <template #empty>
@@ -175,9 +184,8 @@
 </template>
 
 <script setup lang="ts">
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import download from '@/utils/download'
-import { erpNumberFormatter } from '@/utils/index'
 import * as ProductApi from '@/api/jsc/basedata/product'
 import * as HsCodeApi from '@/api/jsc/basedata/hs-code'
 import ProductForm from './ProductForm.vue'
@@ -188,12 +196,17 @@ import JscEmptyState from '@/views/jsc/components/JscEmptyState.vue'
 import JscNumberCard from '@/views/jsc/components/JscNumberCard.vue'
 import JscImportDialog from '@/views/jsc/components/JscImportDialog.vue'
 import { JSC_EMPTY_HINT, warnRowClassName } from '@/views/jsc/components/list'
+import { formatNumber } from '@/views/jsc/components/format'
+import { hasPermission } from '@/directives/permission/hasPermi'
 
-/** 运营 > 商品：正式商品档案。本期只做列表 + 编辑 + 两个导入弹窗（商品不新建） */
+/** 运营 > 商品：正式商品档案。列表 + 编辑 + 两个导入弹窗（商品不新建，只能从选品审批通过产生） */
 defineOptions({ name: 'JscProduct' })
 
 const message = useMessage()
 const route = useRoute()
+const router = useRouter()
+// 没有分类查询权限的角色（采购、采购助理）不给这个筛选，免得下拉取不到数还报没权限
+const canQueryCategory = hasPermission(['jsc:category:query'])
 
 // 是否商检筛选项：待确认 = HS 编码为空时 needInspection 为 null
 const inspectionOptions = [
@@ -274,6 +287,11 @@ const productImportRef = ref<InstanceType<typeof JscImportDialog>>()
 const hsImportRef = ref<InstanceType<typeof JscImportDialog>>()
 const openForm = (id: number) => {
   formRef.value.open(id)
+}
+
+/** 【查看选品记录】→ 选品记录页该条（选品页带 ?id= 会直接打开【查看】弹窗） */
+const goSelection = (selectionId: number) => {
+  router.push({ path: '/jsc/operation/selection', query: { id: String(selectionId) } })
 }
 
 /** 导出当前筛选结果 */

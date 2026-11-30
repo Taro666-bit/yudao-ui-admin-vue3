@@ -7,3 +7,18 @@ export const formatPrice = (num: number | string | undefined | null): string =>
 /** 金额：保留 2 位小数 */
 export const formatAmount = (num: number | string | undefined | null): string =>
   erpNumberFormatter(num ?? undefined, 2)
+
+/** 数字去掉末尾多余的零 + 千分位（7560.0000 → 7,560；0.0500 → 0.05）；空值返回空串 */
+export const formatNumber = (
+  num: number | string | undefined | null,
+  maxDigits = 4
+): string => {
+  if (num == null || num === '') return ''
+  const value = Number(num)
+  if (Number.isNaN(value)) return ''
+  return value.toLocaleString('en-US', { maximumFractionDigits: maxDigits })
+}
+
+/** 百分比：12.5 → 12.5%；空值返回空串 */
+export const formatPercent = (num: number | string | undefined | null): string =>
+  num == null || num === '' ? '' : `${formatNumber(num)}%`

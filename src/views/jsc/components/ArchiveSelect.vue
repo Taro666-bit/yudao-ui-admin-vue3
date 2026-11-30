@@ -33,7 +33,12 @@
         @visible-change="onVisibleChange"
       >
         <el-option v-for="item in filteredOptions" :key="item.id" :label="labelOf(item)" :value="item.id!" />
-        <!-- 商品：下拉底部“去「选品记录」提交”的链接留到第 2 步选品记录页上线后再加（第 14 批 #6，现在不留 404 链接） -->
+        <!-- 商品：不放 +新建（正式商品只能从选品审批通过产生），下拉底部给去「选品记录」提交的链接 -->
+        <template v-if="archive === 'product' && canSubmitSelection" #footer>
+          <el-link type="primary" :underline="false" @click="goSelection">
+            没有这个品？去「选品记录」提交
+          </el-link>
+        </template>
       </el-select>
       <!-- 下拉右侧的“+”小按钮：只有四类档案、且持该档案的 create 标识才显示 -->
       <el-button
@@ -52,6 +57,7 @@
 </template>
 
 <script setup lang="ts">
+import { useRouter } from 'vue-router'
 import { handleTree } from '@/utils/tree'
 import { hasPermission } from '@/directives/permission/hasPermi'
 import ArchiveQuickCreate from './ArchiveQuickCreate.vue'
@@ -84,6 +90,8 @@ const props = withDefaults(
     clearable?: boolean
     /** 取下拉数据时透传给后端的筛选（如收货人按目的国 countryCode） */
     params?: Record<string, any>
+    /** 取回来后在本地再过滤一道（如店铺只列某个项目下的） */
+    filter?: (item: JscArchiveVO) => boolean
   }>(),
   {
     modelValue: undefined,
@@ -92,7 +100,8 @@ const props = withDefaults(
     placeholder: undefined,
     disabled: false,
     clearable: true,
-    params: undefined
+    params: undefined,
+    filter: undefined
   }
 )
 
@@ -123,7 +132,14 @@ const showPlus = computed(
     (!plusPermission.value || hasPermission([plusPermission.value]))
 )
 
-/** 搜索不到时的提示（03：不放 +新建 的四类 → “请联系管理员添加”；带 +新建 的 → 点 + 新建；商品 → 第 2 步再换成去「选品记录」） */
+/** 商品下拉底部的链接：有提交选品权限的人才给点 */
+const canSubmitSelection = hasPermission(['jsc:selection:submit'])
+const router = useRouter()
+const goSelection = () => {
+  router.push({ path: '/jsc/operation/selection' })
+}
+
+/** 搜索不到时的提示（03：不放 +新建 的四类 → “请联系管理员添加”；带 +新建 的 → 点 + 新建；商品 → 下拉底部的链接） */
 const noMatchText = computed(() => {
   if (props.archive === 'product') return '没有找到该商品'
   if (JSC_ARCHIVE_PLUS_PERMISSION[props.archive] && showPlus.value) return '没有找到？点右侧「+」新建'
@@ -131,9 +147,10 @@ const noMatchText = computed(() => {
 })
 
 const filteredOptions = computed(() => {
+  const list = props.filter ? options.value.filter(props.filter) : options.value
   const kw = keyword.value.trim().toLowerCase()
-  if (!kw) return options.value
-  return options.value.filter((item) => labelOf(item).toLowerCase().includes(kw))
+  if (!kw) return list
+  return list.filter((item) => labelOf(item).toLowerCase().includes(kw))
 })
 const treeData = computed(() => (isTree.value ? handleTree(options.value as any[]) : []))
 /** 只能选叶子：有子节点的不让选 */

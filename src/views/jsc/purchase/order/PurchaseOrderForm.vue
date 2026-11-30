@@ -1,185 +1,533 @@
 <template>
-  <Dialog :title="dialogTitle" v-model="dialogVisible" width="1200">
-    <el-alert v-if="riskWarning" type="warning" :closable="false" class="mb-10px">
-      <template #title>⚠️ 退税风险提醒：该供应商所在地区【{{ riskWarning.region }}】为{{ riskLevelText(riskWarning.riskLevel) }}风险地区{{ riskWarning.remark ? '：' + riskWarning.remark : '' }}（仅提醒不阻止，决定权在采购）</template>
-    </el-alert>
-    <el-form ref="formRef" :model="formData" :rules="formRules" label-width="100px" v-loading="formLoading" :disabled="disabled">
-      <el-row :gutter="20">
-        <el-col :span="8">
-          <el-form-item label="采购单号" prop="no">
-            <el-input disabled v-model="formData.no" placeholder="保存时自动生成" />
-          </el-form-item>
-        </el-col>
+  <!-- 新建 / 编辑 / 查看采购单（带明细表，1100px） -->
+  <Dialog
+    v-model="dialogVisible"
+    :title="dialogTitle"
+    width="1100px"
+    :before-close="closeGuard.beforeClose"
+  >
+    <el-form
+      ref="formRef"
+      v-loading="formLoading"
+      :model="formData"
+      :rules="formRules"
+      label-width="110px"
+    >
+      <!-- 一、单头 -->
+      <el-row>
         <el-col :span="8">
           <el-form-item label="供应商" prop="supplierId">
-            <el-select v-model="formData.supplierId" filterable placeholder="请选择供应商" class="!w-1/1" @change="handleSupplierChange" :disabled="formType === 'update'">
-              <el-option v-for="item in supplierList" :key="item.id" :label="item.name" :value="item.id" />
-            </el-select>
-          </el-form-item>
-        </el-col>
-        <el-col :span="8">
-          <el-form-item label="项目" prop="projectId">
-            <el-select v-model="formData.projectId" placeholder="请选择项目" class="!w-1/1" @change="handleProjectChange" :disabled="formType === 'update'">
-              <el-option v-for="item in projectList" :key="item.id" :label="item.name" :value="item.id" />
-            </el-select>
-          </el-form-item>
-        </el-col>
-        <el-col :span="8">
-          <el-form-item label="店铺" prop="shopId">
-            <el-select v-model="formData.shopId" clearable filterable placeholder="非必填，选店铺带出仓" class="!w-1/1" @change="handleShopChange">
-              <el-option v-for="item in shopOptions" :key="item.id" :label="item.name" :value="item.id" />
-            </el-select>
-          </el-form-item>
-        </el-col>
-        <el-col :span="8">
-          <el-form-item label="目的海外仓" prop="warehouseId">
-            <el-select v-model="formData.warehouseId" placeholder="请选择目的仓" class="!w-1/1">
-              <el-option v-for="item in warehouseList" :key="item.id" :label="item.name" :value="item.id" />
-            </el-select>
-          </el-form-item>
-        </el-col>
-        <el-col :span="8">
-          <el-form-item label="出货方式" prop="shipType">
-            <el-radio-group v-model="formData.shipType">
-              <el-radio :value="1">正报</el-radio>
-              <el-radio :value="2">买单</el-radio>
-            </el-radio-group>
+            <div class="w-full">
+              <el-input v-if="readonly" :model-value="formData.supplierName" disabled />
+              <!-- 一单只能一个供应商；已出过货的单不能换 -->
+              <ArchiveSelect
+                v-else
+                archive="supplier"
+                v-model="formData.supplierId"
+                plus-new
+                :disabled="supplierLocked"
+                @change="onSupplierChange"
+              />
+              <!-- 草稿单头供应商空着 → 标黄（上一次采购的那家和默认供应商都没有的 SKU 转过来的） -->
+              <el-tag v-if="isDraft && !formData.supplierId" class="mt-4px" type="warning" :disable-transitions="true">
+                还没有供应商，请选择
+              </el-tag>
+            </div>
           </el-form-item>
         </el-col>
         <el-col :span="8">
           <el-form-item label="税点(%)" prop="taxPercent">
-            <el-input-number v-model="formData.taxPercent" :min="0" :max="100" :precision="0" controls-position="right" class="!w-1/1" />
+            <el-input-number
+              v-model="formData.taxPercent"
+              :min="0"
+              :max="100"
+              :precision="2"
+              :controls="false"
+              :disabled="readonly"
+              placeholder="选供应商后带出"
+              class="!w-1/1"
+              @change="taxTouched = true"
+            />
+            <div v-if="formData.supplierId" class="w-full text-12px leading-18px text-gray-400">
+              {{ taxTouched ? '已改' : '来自档案' }}
+            </div>
           </el-form-item>
         </el-col>
         <el-col :span="8">
-          <el-form-item label="账期(天)" prop="accountPeriod">
-            <el-input-number v-model="formData.accountPeriod" :min="0" controls-position="right" class="!w-1/1">
-            </el-input-number>
-            <div class="text-12px text-gray-400">0 = 全款结</div>
+          <el-form-item label="账期(天)" prop="paymentDays">
+            <el-input-number
+              v-model="formData.paymentDays"
+              :min="0"
+              :precision="0"
+              :controls="false"
+              :disabled="readonly"
+              placeholder="选供应商后带出"
+              class="!w-1/1"
+              @change="paymentTouched = true"
+            />
+            <div v-if="formData.supplierId" class="w-full text-12px leading-18px text-gray-400">
+              {{ paymentTouched ? '已改' : '来自档案' }}
+            </div>
           </el-form-item>
         </el-col>
         <el-col :span="8">
           <el-form-item label="定金余额">
-            <el-input :model-value="currentSupplier?.depositBalance ?? '-'" disabled>
-              <template #append>元（财务维护）</template>
-            </el-input>
+            <el-input :model-value="formatAmount(depositBalance) || '-'" disabled />
           </el-form-item>
         </el-col>
         <el-col :span="8">
-          <el-form-item label="来源" prop="sourceType">
-            <el-radio-group v-model="formData.sourceType">
-              <el-radio :value="1">新品（选品）</el-radio>
-              <el-radio :value="2">补货</el-radio>
-            </el-radio-group>
+          <el-form-item label="项目" prop="projectId">
+            <el-input v-if="readonly" :model-value="formData.projectName" disabled />
+            <ArchiveSelect v-else archive="project" v-model="formData.projectId" @change="onProjectChange" />
+          </el-form-item>
+        </el-col>
+        <el-col :span="8">
+          <el-form-item label="店铺">
+            <el-input v-if="readonly" :model-value="formData.shopName || '-'" disabled />
+            <!-- 非必填；只列该项目的店铺；选了带出仓 -->
+            <ArchiveSelect v-else archive="shop" v-model="formData.shopId" :filter="shopFilter" @change="onShopChange" />
+          </el-form-item>
+        </el-col>
+        <el-col :span="8">
+          <el-form-item label="目的海外仓" prop="warehouseId">
+            <el-input v-if="readonly" :model-value="formData.warehouseName" disabled />
+            <ArchiveSelect v-else archive="warehouse" v-model="formData.warehouseId" />
+          </el-form-item>
+        </el-col>
+        <el-col :span="8">
+          <el-form-item label="来源">
+            <!-- 来源字段点回补货申请（有补货申请查看权限才给点） -->
+            <el-link
+              v-if="isReplenishSource && canGoReplenish"
+              type="primary"
+              :underline="false"
+              @click="goReplenish"
+            >
+              补货申请
+            </el-link>
+            <span v-else>{{ isReplenishSource ? '补货申请' : '手工新建' }}</span>
           </el-form-item>
         </el-col>
         <el-col :span="16">
-          <el-form-item label="备注" prop="remark">
-            <el-input type="textarea" v-model="formData.remark" :rows="1" placeholder="请输入备注" />
+          <el-form-item label="备注">
+            <el-input v-model="formData.remark" type="textarea" :rows="1" maxlength="500" :disabled="readonly" placeholder="选填" />
           </el-form-item>
         </el-col>
       </el-row>
 
-      <!-- SKU 行 -->
-      <ContentWrap>
-        <PurchaseOrderItemForm ref="itemFormRef" :items="formData.items" :supplier-id="formData.supplierId" :disabled="disabled" />
-      </ContentWrap>
+      <!-- 二、行 -->
+      <div class="mb-8px flex items-center justify-between">
+        <span class="font-bold">采购明细</span>
+        <el-button v-if="!readonly" type="primary" plain size="small" @click="addItem">
+          <Icon icon="ep:plus" class="mr-5px" />添加一行
+        </el-button>
+      </div>
+      <el-table :data="formData.items" border size="small" :row-class-name="itemRowClassName">
+        <el-table-column label="SKU" min-width="230">
+          <template #default="{ row, $index }">
+            <span v-if="readonly">{{ row.productSku }}（{{ row.productName }}）</span>
+            <el-form-item
+              v-else
+              :prop="`items.${$index}.productId`"
+              :rules="itemRules.productId"
+              label-width="0"
+              class="!mb-0"
+            >
+              <ArchiveSelect
+                archive="product"
+                v-model="row.productId"
+                :disabled="isRowLocked(row)"
+                @change="(record) => onProductChange(row, record)"
+              />
+            </el-form-item>
+          </template>
+        </el-table-column>
+        <el-table-column label="采购数" width="120">
+          <template #default="{ row, $index }">
+            <el-input v-if="readonly" :model-value="formatNumber(row.qty)" disabled />
+            <!-- 不得小于已出数 -->
+            <el-form-item v-else :prop="`items.${$index}.qty`" :rules="itemRules.qty" label-width="0" class="!mb-0">
+              <el-input-number
+                v-model="row.qty"
+                :min="row.shippedQty || 1"
+                :precision="0"
+                :controls="false"
+                :disabled="isRowLocked(row)"
+                placeholder="请输入"
+                class="!w-1/1"
+              />
+            </el-form-item>
+          </template>
+        </el-table-column>
+        <el-table-column label="结算方式" width="110">
+          <template #default="{ row, $index }">
+            <el-input v-if="readonly" :model-value="settleMethodText(row.settleMethod)" disabled />
+            <!-- 带出供应商“能否开发票”：能 → 正报、不能 → 买单；可改 -->
+            <el-form-item
+              v-else
+              :prop="`items.${$index}.settleMethod`"
+              :rules="itemRules.settleMethod"
+              label-width="0"
+              class="!mb-0"
+            >
+              <el-select v-model="row.settleMethod" :disabled="isRowLocked(row)" placeholder="请选择" class="w-1/1">
+                <el-option label="正报" :value="JscSettleMethodEnum.NORMAL" />
+                <el-option label="买单" :value="JscSettleMethodEnum.BUYOUT" />
+              </el-select>
+            </el-form-item>
+          </template>
+        </el-table-column>
+        <el-table-column label="不含税单价" width="130">
+          <template #default="{ row, $index }">
+            <el-input v-if="readonly" :model-value="formatPrice(row.price)" disabled />
+            <el-form-item v-else :prop="`items.${$index}.price`" :rules="itemRules.price" label-width="0" class="!mb-0">
+              <el-input-number
+                v-model="row.price"
+                :min="0"
+                :precision="4"
+                :controls="false"
+                :disabled="isRowLocked(row)"
+                placeholder="请输入"
+                class="!w-1/1"
+              />
+            </el-form-item>
+          </template>
+        </el-table-column>
+        <el-table-column label="需求时间" width="140">
+          <template #default="{ row, $index }">
+            <el-input v-if="readonly" :model-value="row.demandMonth || '-'" disabled />
+            <!-- 每个 SKU 各一个，精确到月 -->
+            <el-form-item
+              v-else
+              :prop="`items.${$index}.demandMonth`"
+              :rules="itemRules.demandMonth"
+              label-width="0"
+              class="!mb-0"
+            >
+              <el-date-picker
+                v-model="row.demandMonth"
+                type="month"
+                value-format="YYYY-MM"
+                placeholder="选月份"
+                :disabled="isRowLocked(row)"
+                class="!w-1/1"
+              />
+            </el-form-item>
+          </template>
+        </el-table-column>
+        <el-table-column label="已出数" width="80" align="right">
+          <template #default="{ row }">{{ formatNumber(row.shippedQty) }}</template>
+        </el-table-column>
+        <el-table-column label="待出数" width="80" align="right">
+          <template #default="{ row }">{{ formatNumber(waitQtyOf(row)) }}</template>
+        </el-table-column>
+        <el-table-column label="已装柜数" width="90" align="right">
+          <template #default="{ row }">{{ formatNumber(row.loadedQty) }}</template>
+        </el-table-column>
+        <el-table-column label="待装柜数" width="90" align="right">
+          <template #default="{ row }">{{ formatNumber(waitLoadQtyOf(row)) }}</template>
+        </el-table-column>
+        <el-table-column label="体积(m³)" width="100" align="right">
+          <template #default="{ row }">{{ formatNumber(volumeOf(row), 6) || '-' }}</template>
+        </el-table-column>
+        <el-table-column label="重量(kg)" width="100" align="right">
+          <template #default="{ row }">{{ formatNumber(weightOf(row)) || '-' }}</template>
+        </el-table-column>
+        <el-table-column label="备注" min-width="120">
+          <template #default="{ row }">
+            <el-input v-if="readonly" :model-value="row.remark || '-'" disabled />
+            <el-input v-else v-model="row.remark" maxlength="500" :disabled="isRowLocked(row)" placeholder="选填" />
+          </template>
+        </el-table-column>
+        <el-table-column v-if="!readonly" label="操作" width="70" align="center">
+          <template #default="{ row, $index }">
+            <el-button v-if="!isRowLocked(row)" link type="danger" @click="formData.items.splice($index, 1)">
+              删除
+            </el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+      <!-- 整单合计 -->
+      <div class="mt-8px text-13px text-gray-500">
+        整单合计：体积 {{ totalVolume }} m³ / 重量 {{ totalWeight }} kg
+      </div>
     </el-form>
+
     <template #footer>
-      <el-button @click="submitForm" type="primary" :disabled="formLoading" v-if="!disabled">确 定</el-button>
-      <el-button @click="dialogVisible = false">取 消</el-button>
+      <el-button v-if="readonly" @click="dialogVisible = false">关 闭</el-button>
+      <template v-else>
+        <el-button @click="closeGuard.close(() => (dialogVisible = false))">取 消</el-button>
+        <!-- 草稿：保存后仍是草稿；补齐供应商、价格、需求时间后点【提交】才生效 -->
+        <el-button v-if="isDraft" type="success" plain :loading="formLoading" @click="submitForm(true)">
+          提 交
+        </el-button>
+        <el-button type="primary" :loading="formLoading" @click="submitForm(false)">
+          {{ isDraft ? '保 存' : '确 定' }}
+        </el-button>
+      </template>
     </template>
   </Dialog>
 </template>
 
 <script setup lang="ts">
-import { PurchaseOrderApi } from '@/api/jsc/purchase'
-import { BaseDataApi } from '@/api/jsc/baseData'
-import type { PurchaseOrderVO, SupplierVO, ProjectVO, ShopVO, WarehouseVO, RegionRiskVO } from '@/api/jsc/types'
-import PurchaseOrderItemForm from './components/PurchaseOrderItemForm.vue'
+import { useRouter } from 'vue-router'
+import { ElMessageBox } from 'element-plus'
+import * as PurchaseOrderApi from '@/api/jsc/purchase/order'
+import {
+  JscPurchaseOrderSourceTypeEnum,
+  JscSettleMethodEnum,
+  type JscPurchaseOrderItemVO,
+  type JscPurchaseOrderVO
+} from '@/api/jsc/purchase/order'
+import * as ProductApi from '@/api/jsc/basedata/product'
+import * as SupplierApi from '@/api/jsc/basedata/supplier'
+import { hasPermission } from '@/directives/permission/hasPermi'
+import ArchiveSelect from '@/views/jsc/components/ArchiveSelect.vue'
+import type { JscArchiveVO } from '@/views/jsc/components/archiveRegistry'
+import { useDirtyClose } from '@/views/jsc/components/useDirtyClose'
+import { formatAmount, formatNumber, formatPrice } from '@/views/jsc/components/format'
 
-/** JSC 采购单表单（5.2） */
+type FormType = 'create' | 'update' | 'view'
+
+/** 弹窗里的行：接口的行，编辑时 SKU、采购数还没填 */
+type OrderItem = Omit<JscPurchaseOrderItemVO, 'productId' | 'qty'> & {
+  productId?: number
+  qty?: number
+}
+
+type OrderForm = Omit<JscPurchaseOrderVO, 'items' | 'projectId' | 'warehouseId'> & {
+  projectId?: number
+  warehouseId?: number
+  items: OrderItem[]
+}
+
+/**
+ * 采购单 新建 / 编辑 / 查看弹窗。
+ * 手工新建保存即进行中；补货转来的草稿补齐后点【提交】才生效。
+ * 单头有供应商 + 每行商品有 HS 编码 两项校验由后端报错，这里只把后端的 msg 弹出来。
+ */
 defineOptions({ name: 'JscPurchaseOrderForm' })
 
 const message = useMessage()
+const router = useRouter()
 
 const dialogVisible = ref(false)
 const dialogTitle = ref('')
 const formLoading = ref(false)
-const formType = ref('')
-const formData = ref<PurchaseOrderVO>({
-  id: undefined, no: undefined, supplierId: undefined, projectId: undefined, shopId: undefined,
-  warehouseId: undefined, sourceType: 1, shipType: 1, taxPercent: 13, accountPeriod: 0,
-  remark: undefined, items: []
-} as unknown as PurchaseOrderVO)
-const formRules = reactive({
-  supplierId: [{ required: true, message: '供应商不能为空', trigger: 'change' }],
-  projectId: [{ required: true, message: '项目不能为空', trigger: 'change' }],
-  warehouseId: [{ required: true, message: '目的海外仓不能为空', trigger: 'change' }],
-  shipType: [{ required: true, message: '出货方式不能为空', trigger: 'change' }]
-})
-const disabled = computed(() => formType.value === 'detail')
 const formRef = ref()
-const itemFormRef = ref()
+const formType = ref<FormType>('create')
+const readonly = computed(() => formType.value === 'view')
+const isDraft = computed(
+  () => formType.value !== 'create' && formData.value.status === 'DRAFT'
+)
+/** 已出过货的单不能换供应商（已出货的行价格是和原供应商谈的） */
+const supplierLocked = computed(() => formData.value.items.some((item) => (item.shippedQty || 0) > 0))
+/** 点【提交】时按完整必填校验；草稿平时【保存】允许空着 */
+const submitting = ref(false)
+const strict = computed(() => formType.value === 'create' || submitting.value)
 
-const supplierList = ref<SupplierVO[]>([])
-const projectList = ref<ProjectVO[]>([])
-const shopList = ref<ShopVO[]>([])
-const warehouseList = ref<WarehouseVO[]>([])
+/** 当前供应商的定金余额（只显示） */
+const depositBalance = ref<number | null | undefined>(undefined)
+/** 税点、账期是不是人工改过（带出快照的标记：来自档案 / 已改） */
+const taxTouched = ref(false)
+const paymentTouched = ref(false)
+const canGoReplenish = hasPermission(['jsc:replenish:query'])
 
-const currentSupplier = computed(() => supplierList.value.find((s) => s.id === formData.value.supplierId))
-const shopOptions = computed(() => shopList.value.filter((s) => s.projectId === formData.value.projectId))
-const riskWarning = ref<RegionRiskVO | undefined>()
-const riskLevelText = (level: number) => ({ 1: '低', 2: '中', 3: '高' }[level] || '未知')
+const defaultItem = (): OrderItem => ({
+  productId: undefined,
+  productSku: undefined,
+  productName: undefined,
+  unitVolume: null,
+  grossWeight: null,
+  qty: undefined,
+  shippedQty: 0,
+  bulkQty: 0,
+  loadedQty: 0,
+  settleMethod: undefined,
+  price: undefined,
+  demandMonth: undefined,
+  remark: undefined
+})
 
-/** 供应商变更：带出税点/账期/出货方式（快照原则，5.2）+ 退税风险提醒 */
-const handleSupplierChange = async (supplierId: number) => {
-  const supplier = supplierList.value.find((s) => s.id === supplierId)
-  if (supplier) {
-    formData.value.taxPercent = supplier.taxPercent
-    formData.value.accountPeriod = supplier.accountPeriod
-    formData.value.shipType = supplier.canInvoice ? 1 : 2 // 能开票=正报，不能=买单
-  }
-  // 退税风险提醒（只提醒不阻止）
-  riskWarning.value = undefined
-  if (supplierId) {
-    const risk = await BaseDataApi.getRegionRiskBySupplier(supplierId)
-    if (risk && risk.riskLevel >= 2) {
-      riskWarning.value = risk
-    }
+const defaultFormData = (): OrderForm => ({
+  id: undefined,
+  no: '',
+  supplierId: undefined,
+  supplierName: undefined,
+  projectId: undefined,
+  projectName: undefined,
+  shopId: undefined,
+  shopName: undefined,
+  warehouseId: undefined,
+  warehouseName: undefined,
+  sourceType: JscPurchaseOrderSourceTypeEnum.MANUAL,
+  replenishId: undefined,
+  taxPercent: undefined,
+  paymentDays: undefined,
+  remark: undefined,
+  status: 'DRAFT',
+  items: [defaultItem()]
+})
+const formData = ref<OrderForm>(defaultFormData())
+const closeGuard = useDirtyClose(() => formData.value)
+
+// ======================== 校验 ========================
+const required = (msg: string) => [{ required: true, message: msg, trigger: 'change' }]
+/** 填了就必须 > 0 */
+const positive = (msg: string) => ({
+  validator: (_rule: any, value: number | undefined | null, callback: (error?: Error) => void) =>
+    value != null && value <= 0 ? callback(new Error(msg)) : callback(),
+  trigger: 'change'
+})
+
+const formRules = computed(() => ({
+  supplierId: strict.value ? required('供应商不能为空') : [],
+  projectId: strict.value ? required('项目不能为空') : [],
+  warehouseId: strict.value ? required('目的海外仓不能为空') : [],
+  taxPercent: strict.value ? required('税点不能为空') : [],
+  paymentDays: strict.value ? required('账期不能为空') : []
+}))
+const itemRules = computed(() => ({
+  productId: strict.value ? required('请选择 SKU') : [],
+  qty: [...(strict.value ? required('请填写采购数') : []), positive('采购数必须大于 0')],
+  settleMethod: strict.value ? required('请选择结算方式') : [],
+  price: [...(strict.value ? required('请填写不含税单价') : []), positive('不含税单价必须大于 0')],
+  demandMonth: strict.value ? required('请选择需求时间') : []
+}))
+
+// ======================== 行上的只读数 ========================
+/** 已出完的行灰掉不能改 */
+const isRowLocked = (row: OrderItem) => (row.shippedQty || 0) >= (row.qty || 0) && (row.qty || 0) > 0
+const itemRowClassName = ({ row }: { row: OrderItem }) => (isRowLocked(row) ? 'opacity-60' : '')
+
+/** 待出数 = 采购数 − 已出数 */
+const waitQtyOf = (row: OrderItem) => (row.qty ?? 0) - (row.shippedQty ?? 0)
+/** 待装柜数 = 已出数 − 已装柜数 − 已走散货数 */
+const waitLoadQtyOf = (row: OrderItem) =>
+  (row.shippedQty ?? 0) - (row.loadedQty ?? 0) - (row.bulkQty ?? 0)
+/** 体积 = 采购数 × 单件体积 */
+const volumeOf = (row: OrderItem) =>
+  row.qty != null && row.unitVolume != null ? row.qty * row.unitVolume : null
+/** 重量 = 采购数 × 单件毛重（商品缺重量时为空） */
+const weightOf = (row: OrderItem) =>
+  row.qty != null && row.grossWeight != null ? row.qty * row.grossWeight : null
+
+const totalVolume = computed(() => formatNumber(formData.value.items.reduce((sum, row) => sum + (volumeOf(row) || 0), 0), 6) || '-')
+const totalWeight = computed(() =>
+  formData.value.items.some((row) => weightOf(row) == null && row.productId)
+    ? '-'
+    : formatNumber(formData.value.items.reduce((sum, row) => sum + (weightOf(row) || 0), 0))
+)
+
+const settleMethodText = (method?: string | null) =>
+  method === JscSettleMethodEnum.BUYOUT ? '买单' : method === JscSettleMethodEnum.NORMAL ? '正报' : '-'
+
+// ======================== 带出 ========================
+const currentSupplier = ref<SupplierApi.JscSupplierVO>()
+/** 这张单是不是补货申请转来的（来源字段点回补货申请） */
+const isReplenishSource = computed(
+  () =>
+    formData.value.sourceType === JscPurchaseOrderSourceTypeEnum.REPLENISH &&
+    !!formData.value.replenishId
+)
+
+/** 供应商“能否开票” → 行上结算方式的默认值：能开票 → 正报；不能 → 买单（供应商为空默认正报） */
+const settleDefault = () =>
+  currentSupplier.value?.invoiceEnabled === false
+    ? JscSettleMethodEnum.BUYOUT
+    : JscSettleMethodEnum.NORMAL
+
+/** 取供应商档案：定金余额只显示；applyDefaults = 把税点、账期、行上结算方式换成这家供应商的 */
+const loadSupplier = async (supplierId: number, applyDefaults: boolean) => {
+  const supplier = await SupplierApi.getSupplier(supplierId)
+  currentSupplier.value = supplier
+  depositBalance.value = supplier.depositBalance ?? null
+  if (!applyDefaults) return
+  formData.value.taxPercent = supplier.taxPercent ?? undefined
+  formData.value.paymentDays = supplier.paymentDays ?? undefined
+  taxTouched.value = false
+  paymentTouched.value = false
+  const def = settleDefault()
+  formData.value.items.forEach((row) => {
+    if (!isRowLocked(row)) row.settleMethod = def
+  })
+}
+
+const onSupplierChange = async (record: JscArchiveVO | undefined) => {
+  currentSupplier.value = undefined
+  depositBalance.value = undefined
+  if (record?.id != null) {
+    await loadSupplier(record.id, true)
   }
 }
 
-/** 项目变更：清空店铺 */
-const handleProjectChange = () => { formData.value.shopId = undefined }
+/** 换项目：店铺只列该项目的店铺，原来选的店铺清掉 */
+const onProjectChange = () => {
+  formData.value.shopId = undefined
+}
+/** 店铺下拉只列该项目的店铺（没选项目时列全部） */
+const shopFilter = (shop: JscArchiveVO) =>
+  !formData.value.projectId || shop.projectId === formData.value.projectId
+/** 选了店铺带出仓（补货转来的已带出，可清除） */
+const onShopChange = (shop: JscArchiveVO | undefined) => {
+  if (shop?.warehouseId) formData.value.warehouseId = shop.warehouseId
+}
 
-/** 店铺变更：带出绑定的海外仓（2.2） */
-const handleShopChange = (shopId?: number) => {
-  if (shopId) {
-    const shop = shopList.value.find((s) => s.id === shopId)
-    if (shop) formData.value.warehouseId = shop.warehouseId
+/** 行上选了 SKU：带出单件体积、毛重；新建且单头还没选供应商 → 把这个 SKU 的默认供应商带到单头（以第一行为准） */
+const onProductChange = async (row: OrderItem, record: JscArchiveVO | undefined) => {
+  if (!record?.id) {
+    row.productSku = undefined
+    row.productName = undefined
+    row.unitVolume = null
+    row.grossWeight = null
+    return
   }
+  const product = await ProductApi.getProduct(record.id)
+  row.productSku = product.sku
+  row.productName = product.name
+  row.unitVolume = product.unitVolume ?? null
+  row.grossWeight = product.grossWeight ?? null
+  if (!row.settleMethod) row.settleMethod = settleDefault()
+  if (formType.value === 'create' && !formData.value.supplierId && product.supplierId) {
+    await loadSupplier(product.supplierId, true)
+  }
+}
+
+const addItem = () => {
+  formData.value.items.push(defaultItem())
+}
+
+/** 来源字段点回补货申请 */
+const goReplenish = () => {
+  router.push({ path: '/jsc/operation/replenish', query: { id: String(formData.value.replenishId) } })
 }
 
 /** 打开弹窗 */
-const open = async (type: string, id?: number) => {
-  dialogVisible.value = true
-  dialogTitle.value = type === 'create' ? '新增采购单' : type === 'update' ? '编辑采购单' : '采购单详情'
+const open = async (type: FormType, id?: number) => {
   formType.value = type
+  dialogTitle.value = type === 'create' ? '新建采购单' : type === 'update' ? '编辑采购单' : '采购单'
+  submitting.value = false
+  currentSupplier.value = undefined
+  depositBalance.value = undefined
+  taxTouched.value = false
+  paymentTouched.value = false
   resetForm()
-  riskWarning.value = undefined
-  // 加载基础数据
-  supplierList.value = await BaseDataApi.getSupplierList()
-  projectList.value = await BaseDataApi.getProjectList()
-  shopList.value = await BaseDataApi.getShopList()
-  warehouseList.value = await BaseDataApi.getWarehouseList()
+  dialogVisible.value = true
   if (id) {
     formLoading.value = true
     try {
-      formData.value = (await PurchaseOrderApi.getPurchaseOrder(id)) as PurchaseOrderVO
-      if (formType.value === 'update' && formData.value.supplierId) {
-        await handleSupplierChange(formData.value.supplierId)
+      const data = await PurchaseOrderApi.getPurchaseOrder(id)
+      formData.value = {
+        ...data,
+        taxPercent: data.taxPercent ?? undefined,
+        paymentDays: data.paymentDays ?? undefined,
+        remark: data.remark || undefined,
+        items: (data.items || []).map((item) => ({ ...item }))
       }
+      if (data.supplierId) {
+        await loadSupplier(data.supplierId, false)
+      }
+      closeGuard.reset()
     } finally {
       formLoading.value = false
     }
@@ -188,17 +536,67 @@ const open = async (type: string, id?: number) => {
 defineExpose({ open })
 
 const emit = defineEmits(['success'])
-const submitForm = async () => {
-  await formRef.value.validate()
-  await itemFormRef.value.validate()
+
+/** 组装接口入参（只带任务书 §3.3 列的字段；草稿保存时可空的字段传 null） */
+const buildPayload = (isUpdate: boolean) => {
+  const { supplierId, projectId, shopId, warehouseId, taxPercent, paymentDays, remark, items } = formData.value
+  const empty = isUpdate ? null : undefined
+  return {
+    supplierId: supplierId ?? empty,
+    projectId: projectId!,
+    shopId: shopId ?? empty,
+    warehouseId: warehouseId!,
+    taxPercent: taxPercent ?? empty,
+    paymentDays: paymentDays ?? empty,
+    remark: remark || undefined,
+    items: items.map((row) => ({
+      id: row.id,
+      productId: row.productId!,
+      qty: row.qty!,
+      settleMethod: row.settleMethod ?? empty,
+      price: row.price ?? empty,
+      demandMonth: row.demandMonth ?? empty,
+      remark: row.remark || undefined
+    }))
+  }
+}
+
+/** 保存（submit = 草稿点【提交】：先按完整必填校验、保存，再提交） */
+const submitForm = async (submit: boolean) => {
+  submitting.value = submit
+  await nextTick()
+  const valid = await formRef.value.validate().catch(() => false)
+  submitting.value = false
+  if (!valid) return
+  if (!formData.value.items.length) {
+    message.warning('请至少添加一行 SKU')
+    return
+  }
+  // 行上有买单 → 保存前弹一次合规提示，点“知道了”关闭，照常保存
+  if (formData.value.items.some((row) => row.settleMethod === JscSettleMethodEnum.BUYOUT)) {
+    try {
+      await ElMessageBox.alert('2025-10 起买单出口监管收紧，建议咨询财税顾问', '合规提醒', {
+        confirmButtonText: '知道了',
+        type: 'warning'
+      })
+    } catch {
+      return
+    }
+  }
   formLoading.value = true
   try {
+    let id = formData.value.id
     if (formType.value === 'create') {
-      await PurchaseOrderApi.createPurchaseOrder(formData.value)
-      message.success('创建成功')
+      id = await PurchaseOrderApi.createPurchaseOrder(buildPayload(false) as Parameters<typeof PurchaseOrderApi.createPurchaseOrder>[0])
+      message.success('新建成功')
     } else {
-      await PurchaseOrderApi.updatePurchaseOrder(formData.value)
-      message.success('更新成功')
+      id = formData.value.id!
+      await PurchaseOrderApi.updatePurchaseOrder({ id, ...buildPayload(true) })
+      message.success('保存成功')
+    }
+    if (submit) {
+      await PurchaseOrderApi.submitPurchaseOrder(id)
+      message.success('已提交')
     }
     dialogVisible.value = false
     emit('success')
@@ -208,11 +606,8 @@ const submitForm = async () => {
 }
 
 const resetForm = () => {
-  formData.value = {
-    id: undefined, no: undefined, supplierId: undefined, projectId: undefined, shopId: undefined,
-    warehouseId: undefined, sourceType: 1, shipType: 1, taxPercent: 13, accountPeriod: 0,
-    remark: undefined, items: []
-  } as unknown as PurchaseOrderVO
-  formRef.value?.resetFields()
+  formData.value = defaultFormData()
+  formRef.value?.clearValidate()
+  closeGuard.reset()
 }
 </script>
