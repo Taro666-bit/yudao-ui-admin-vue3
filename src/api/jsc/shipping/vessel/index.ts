@@ -72,11 +72,12 @@ export interface JscVesselProgressVO {
   vesselId: number
   status: JscVesselStatus
   deadlines: {
-    openTime?: string | null
-    siDeadline?: string | null
-    vgmDeadline?: string | null
-    cyDeadline?: string | null
-    customsDeadline?: string | null
+    /** 口径是 "yyyy-MM-dd HH:mm:ss" 字符串；后端嵌套 VO 漏 @JsonFormat 时会是毫秒时间戳，progress.ts 两种都接 */
+    openTime?: string | number | null
+    siDeadline?: string | number | null
+    vgmDeadline?: string | number | null
+    cyDeadline?: string | number | null
+    customsDeadline?: string | number | null
   }
   tab1: {
     containerCount: number

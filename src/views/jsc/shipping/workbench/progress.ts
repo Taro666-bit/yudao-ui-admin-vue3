@@ -14,12 +14,29 @@ export const DOT_PRIORITY: DotColor[] = ['red', 'yellow', 'blue', 'green', 'gray
 export const pickByPriority = (colors: DotColor[]): DotColor =>
   DOT_PRIORITY.find((c) => colors.includes(c)) ?? 'gray'
 
+/**
+ * 截止时间字符串 → 时间戳；解析不了返回 NaN。
+ * 后端口径是 "yyyy-MM-dd HH:mm:ss" 字符串（JscVesselProgressRespVO.Deadlines 已加 @JsonFormat）；
+ * 但芋道全局把 LocalDateTime 序列化成毫秒时间戳，嵌套 VO 漏注解时就会给数字——
+ * 渲染函数里绝不能抛（12-01 的教训：value.replace 炸了整个 router-view 都切不走），所以数字也接住。
+ */
+const toMillis = (value?: string | number | null): number => {
+  if (value == null || value === '') return NaN
+  if (typeof value === 'number') return value < 1e12 ? value * 1000 : value
+  const n = Number(value)
+  if (!Number.isNaN(n) && /^\d+$/.test(value.trim())) return n < 1e12 ? n * 1000 : n
+  return new Date(value.replace(' ', 'T')).getTime()
+}
+
 /** 截止时间对页签 ② 的红：截 VGM / 截港 已过而柜子未核对完；截单已过而截单未提交（或待重新提交） */
 const deadlineRed = (
   deadlines: JscVesselProgressVO['deadlines'],
   now: number
 ): { vgmOrCy: boolean; si: boolean } => {
-  const past = (value?: string | null) => !!value && new Date(value.replace(' ', 'T')).getTime() < now
+  const past = (value?: string | number | null) => {
+    const ms = toMillis(value)
+    return !Number.isNaN(ms) && ms < now
+  }
   return {
     vgmOrCy: past(deadlines.vgmDeadline) || past(deadlines.cyDeadline),
     si: past(deadlines.siDeadline)
@@ -70,9 +87,8 @@ export const customsDot = (p: JscVesselProgressVO, now = Date.now()): DotColor =
   if (tab3.siSubmittedCount === 0 && tab3.siNeedResubmitCount === 0 && tab3.blCount === 0) return 'gray'
   const colors: DotColor[] = []
   // 红：截关时间已过而报关资料未完成
-  const customsPast =
-    !!p.deadlines.customsDeadline &&
-    new Date(p.deadlines.customsDeadline.replace(' ', 'T')).getTime() < now
+  const customsMs = toMillis(p.deadlines.customsDeadline)
+  const customsPast = !Number.isNaN(customsMs) && customsMs < now
   if (customsPast && !tab3.completed) colors.push('red')
   // 黄：待处理（本步只有“待重新提交”和“截单后首次核对对不上”两种事实）
   if (tab3.siNeedResubmitCount > 0 || tab2.siDiffCount > 0) colors.push('yellow')

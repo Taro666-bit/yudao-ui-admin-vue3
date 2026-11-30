@@ -213,6 +213,31 @@ describe('customsDot（③ 报关）', () => {
     })
     expect(customsDot(p, NOW)).toBe('green')
   })
+  // ─── 12-01 回归：后端嵌套 VO 漏 @JsonFormat 时 deadlines 是毫秒时间戳，渲染函数不许抛 ───
+  // 背景：JscVesselProgressRespVO.Deadlines 内部类没加 @JsonFormat，芋道全局把 LocalDateTime 序列化成时间戳，
+  //       past() 对数字调 .replace() 抛 TypeError → Vue 渲染中断 → router-view 再也切不走（Taro 报"页面回不去"）。
+  it('【回归】截止时间是毫秒时间戳（后端漏注解）→ 不抛，按时间戳算红', () => {
+    const pastTs = new Date('2026-11-20T18:00:00').getTime()
+    const futureTs = new Date('2026-12-08T18:00:00').getTime()
+    // 截 VGM 已过 + 还有柜待装 → ② 红（03：截 VGM/截港管待装柜数；截单红只看"有提单号且未全提交"）
+    const p = base({
+      deadlines: { ...base().deadlines, vgmDeadline: pastTs, siDeadline: pastTs, customsDeadline: pastTs },
+      tab2: { ...base().tab2, hasLoad: true, containerCount: 1, waitLoadCount: 1, blMissingCount: 1 },
+      // ③ 灰的条件是"没提交过截单且没提单号"（优先于红），所以给 blCount=1 让它走到截关判断
+      tab3: { siSubmittedCount: 0, siNeedResubmitCount: 0, blCount: 1, completed: false }
+    })
+    expect(() => calcDots(p, NOW)).not.toThrow()
+    expect(loadingDot(p, NOW)).toBe('red')
+    expect(customsDot(p, NOW)).toBe('red')
+    // 未来的时间戳不标红
+    const ok = base({ deadlines: { ...base().deadlines, siDeadline: futureTs, vgmDeadline: futureTs } })
+    expect(loadingDot(ok, NOW)).toBe('gray')
+  })
+  it('【回归】截止时间是秒级时间戳 / 空串 / undefined → 都不抛', () => {
+    const secTs = Math.floor(new Date('2026-11-20T18:00:00').getTime() / 1000)
+    const p = base({ deadlines: { siDeadline: secTs as unknown as string, vgmDeadline: '', cyDeadline: undefined } as never })
+    expect(() => calcDots(p, NOW)).not.toThrow()
+  })
 })
 
 describe('voyageDot（④ 航程与资料）', () => {
