@@ -1,0 +1,234 @@
+<template>
+  <!-- 出运工作台（03）：左栏 320px 船讯列表 → 右栏 摘要条 + 5 个页签（圆点可点切页签）+ 当前页签内容 -->
+  <div class="jsc-workbench">
+    <div class="jsc-workbench__left">
+      <VesselList
+        ref="listRef"
+        v-model="currentVesselId"
+        v-model:tab="listTab"
+        @create="openVesselForm()"
+        @checked-change="(ids) => (checkedIds = ids)"
+        @loaded="onListLoaded"
+      />
+    </div>
+
+    <div class="jsc-workbench__right">
+      <VesselSummaryBar :vessel="vessel" @edit="openVesselForm(vessel!)" />
+
+      <!-- 5 个页签 + 完成度圆点；点圆点切到那个页签 -->
+      <ContentWrap class="!mb-0">
+        <div class="flex flex-wrap items-center gap-x-20px">
+          <span
+            v-for="t in WORKBENCH_TABS"
+            :key="t.key"
+            class="jsc-tab"
+            :class="{ 'is-active': activeTab === t.key }"
+            @click="switchTab(t.key)"
+          >
+            <el-tooltip :content="DOT_LABEL[dots[t.key]]" placement="top">
+              <span class="jsc-dot" :class="`jsc-dot--${dots[t.key]}`" @click.stop="switchTab(t.key)"></span>
+            </el-tooltip>
+            {{ t.label }}
+          </span>
+        </div>
+      </ContentWrap>
+
+      <div class="jsc-workbench__body">
+        <VesselPanel v-if="activeTab === 'vessel'" :vessel="vessel" @edit-vessel="openVesselForm(vessel!)" @create-vessel="openVesselForm()" @refresh="refreshAll" @go-container="goContainer" />
+        <LoadingPanel v-else-if="activeTab === 'loading'" :vessel="vessel" @refresh="refreshAll" @go-tab="switchTab" />
+        <CustomsPanel v-else-if="activeTab === 'customs'" />
+        <VoyagePanel v-else-if="activeTab === 'voyage'" :vessel="vessel" />
+        <FeePanel v-else-if="activeTab === 'fee'" />
+      </div>
+    </div>
+
+    <VesselForm ref="vesselFormRef" @success="onVesselSaved" />
+  </div>
+</template>
+
+<script setup lang="ts">
+import { useRoute } from 'vue-router'
+import * as VesselApi from '@/api/jsc/shipping/vessel'
+import type { JscVesselDetailVO, JscVesselListTab, JscVesselVO } from '@/api/jsc/shipping/vessel'
+import { useWorkbenchStore } from '@/store/modules/jscWorkbench'
+import VesselList from './VesselList.vue'
+import VesselSummaryBar from './VesselSummaryBar.vue'
+import VesselPanel from './VesselPanel.vue'
+import LoadingPanel from './LoadingPanel.vue'
+import CustomsPanel from './CustomsPanel.vue'
+import VoyagePanel from './VoyagePanel.vue'
+import FeePanel from './FeePanel.vue'
+import VesselForm from './dialogs/VesselForm.vue'
+import { WORKBENCH_TABS, DOT_LABEL, calcDots, tabFromRoute, type WorkbenchTab } from './progress'
+
+/**
+ * 出运工作台（壳）。6 条路由（workbench / entry-vessel / entry-loading / entry-customs / entry-voyage / entry-fee）共用这一个组件，
+ * 所以不写 defineOptions({ name })。默认页签按 path 末段去 `entry-` 定，合法 ?tab= 优先，?id= 定位船讯；页内切页签不写 ?tab=。
+ * 左栏选中后 get 一次详情，provide 给各面板；任何面板改了船讯就重调。
+ */
+const route = useRoute()
+const store = useWorkbenchStore()
+
+const listRef = ref<InstanceType<typeof VesselList>>()
+const vesselFormRef = ref<InstanceType<typeof VesselForm>>()
+/** 左栏勾选的船讯（【批量出运】是第 5 步；这里只收着） */
+const checkedIds = ref<number[]>([])
+
+const currentVesselId = ref<number | undefined>(store.currentVesselId)
+const activeTab = ref<WorkbenchTab>(tabFromRoute(route.path, route.query.tab as string | undefined))
+const listTab = ref<JscVesselListTab>('waitLoad')
+
+/** 从快捷入口「报关」进来：排序自动切成“按报关进度”，并落到「报关」页签 */
+watch(
+  () => activeTab.value,
+  (tab) => {
+    store.setActiveTab(tab)
+    if (tab === 'customs') listRef.value?.setSortBy('customs')
+  },
+  { immediate: true }
+)
+
+const vessel = ref<JscVesselDetailVO | null>(null)
+const dots = computed(() => calcDots(vessel.value?.progress))
+
+/** 左栏选中后 get 一次详情 */
+const loadVessel = async () => {
+  store.setCurrentVessel(currentVesselId.value)
+  if (!currentVesselId.value) {
+    vessel.value = null
+    return
+  }
+  vessel.value = await VesselApi.getVessel(currentVesselId.value)
+}
+watch(currentVesselId, loadVessel)
+
+// 详情 provide 给各面板；任何面板改了船讯就调 jscRefreshVessel 重调
+provide('jscVessel', readonly(vessel))
+provide('jscRefreshVessel', loadVessel)
+
+const onListLoaded = (list: JscVesselVO[]) => {
+  // ?id= 定位船讯：只在第一次加载时用
+  const queryId = Number(route.query.id)
+  if (queryId && list.some((v) => v.id === queryId)) {
+    currentVesselId.value = queryId
+    return
+  }
+  // 当前选中的不在这一页里（比如切了页签、删了）→ 选第一条
+  if (!currentVesselId.value || !list.some((v) => v.id === currentVesselId.value)) {
+    currentVesselId.value = list[0]?.id
+  }
+}
+
+const switchTab = (tab: WorkbenchTab) => {
+  activeTab.value = tab
+}
+
+/** 页签① 点柜号 / 提单号 → 切到「装柜与核对」 */
+const goContainer = (_containerId: number) => {
+  activeTab.value = 'loading'
+}
+
+const refreshAll = async () => {
+  await Promise.all([listRef.value?.refresh(), loadVessel()])
+}
+
+const openVesselForm = (v?: JscVesselDetailVO) => {
+  vesselFormRef.value?.open(v)
+}
+
+/** 新建成功 → 左列表多一条并选中；编辑成功 → 刷新 */
+const onVesselSaved = async (id?: number) => {
+  if (id) {
+    // 新建：回到待装柜页签把它选上
+    listTab.value = 'waitLoad'
+    listRef.value?.setSortBy('deadline')
+    await listRef.value?.getList()
+    currentVesselId.value = id
+    if (!listRef.value) return
+  }
+  refreshAll()
+}
+
+// 右侧没选船讯、左栏有数据时自动选第一条
+watch(
+  () => vessel.value,
+  (v) => {
+    if (!v && currentVesselId.value == null) listRef.value?.selectFirstIfNeeded(currentVesselId.value)
+  }
+)
+
+onMounted(() => {
+  loadVessel()
+})
+</script>
+
+<style lang="scss" scoped>
+.jsc-workbench {
+  display: flex;
+  height: calc(100vh - 120px - 40px);
+  min-height: 600px;
+
+  &__left {
+    flex: 0 0 auto;
+  }
+
+  &__right {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    padding-left: 15px;
+  }
+
+  &__body {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+  }
+}
+
+.jsc-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  font-size: 14px;
+  color: var(--el-text-color-regular);
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+  user-select: none;
+
+  &:hover {
+    color: var(--el-color-primary);
+  }
+
+  &.is-active {
+    color: var(--el-color-primary);
+    border-bottom-color: var(--el-color-primary);
+    font-weight: 600;
+  }
+}
+
+/* 完成度圆点：五色只用于状态语义；点圆点切到对应页签 */
+.jsc-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--el-color-info);
+  cursor: pointer;
+
+  &--blue {
+    background: var(--el-color-primary);
+  }
+  &--yellow {
+    background: var(--el-color-warning);
+  }
+  &--red {
+    background: var(--el-color-danger);
+  }
+  &--green {
+    background: var(--el-color-success);
+  }
+}
+</style>

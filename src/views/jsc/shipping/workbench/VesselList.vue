@@ -1,0 +1,397 @@
+<template>
+  <!-- 左栏船讯列表（03「左侧船讯列表」；宽 320px）：数字卡 4 个 → 页签 3 个 → 筛选 → 卡片行 -->
+  <div class="jsc-vessel-list">
+    <div class="mb-12px flex items-center justify-between">
+      <span class="text-15px font-600">船讯</span>
+      <el-button type="primary" size="small" @click="emit('create')" v-hasPermi="['jsc:vessel:create']">
+        <Icon icon="ep:plus" class="mr-3px" />新建船讯
+      </el-button>
+    </div>
+
+    <!-- 数字卡（03 左侧船讯列表）：待出运 N 票、今日截止 N 票、已过截止 N 票（红）、待核对柜 N 个（点击切页签）；
+         count 接口失败（后端未就绪 404）时全部显示 0，不影响下面的列表 -->
+    <div class="jsc-vessel-list__cards">
+      <JscNumberCard label="待出运" :value="counts.ready" tone="primary" :active="tab === 'ready'" @click="switchTab('ready')" />
+      <JscNumberCard label="今日截止" :value="counts.todayDeadline" tone="warning" />
+      <JscNumberCard label="已过截止" :value="counts.overdue" tone="danger" />
+      <JscNumberCard label="待核对柜" :value="counts.unchecked" tone="warning" />
+    </div>
+
+    <!-- 页签：待装柜（默认）/ 待出运 / 已出运（统一按柜子状态筛） -->
+    <el-radio-group v-model="tab" size="small" class="mb-8px w-full" @change="onTabChange">
+      <el-radio-button value="waitLoad">待装柜</el-radio-button>
+      <el-radio-button value="ready">待出运</el-radio-button>
+      <el-radio-button value="departed">已出运</el-radio-button>
+    </el-radio-group>
+
+    <!-- 筛选：船名航次 / 提单号 / 柜号（一个搜索框）、项目、目的港、日期范围、排序 -->
+    <el-form :inline="true" :model="queryParams" size="small" class="jsc-vessel-list__filter" @submit.prevent>
+      <el-form-item class="w-full">
+        <el-input v-model="queryParams.keyword" placeholder="船名航次 / 提单号 / 柜号" clearable @keyup.enter="handleQuery" @clear="handleQuery" />
+      </el-form-item>
+      <el-form-item class="w-full">
+        <ArchiveSelect archive="project" v-model="queryParams.projectId" @change="handleQuery" />
+      </el-form-item>
+      <el-form-item>
+        <el-input v-model="queryParams.pod" placeholder="目的港" clearable @keyup.enter="handleQuery" @clear="handleQuery" class="!w-140px" />
+      </el-form-item>
+      <el-form-item>
+        <el-date-picker
+          v-model="etdRange"
+          type="daterange"
+          value-format="YYYY-MM-DD"
+          start-placeholder="开船起"
+          end-placeholder="开船止"
+          size="small"
+          class="!w-220px"
+          @change="handleQuery"
+        />
+      </el-form-item>
+      <el-form-item class="w-full">
+        <el-select v-model="queryParams.sortBy" size="small" class="w-full" @change="handleQuery">
+          <el-option label="最近截止时间" value="deadline" />
+          <el-option label="开船日" value="etd" />
+          <el-option label="创建时间" value="createTime" />
+          <el-option label="报关进度" value="customs" />
+        </el-select>
+      </el-form-item>
+    </el-form>
+
+    <!-- 卡片行（一票船一张） -->
+    <div v-loading="loading" class="jsc-vessel-list__body">
+      <div
+        v-for="row in list"
+        :key="row.id"
+        class="jsc-vessel-card"
+        :class="{ 'is-active': row.id === modelValue }"
+        @click="emit('update:modelValue', row.id)"
+      >
+        <!-- 第一行：勾选框 + 船名/航次 + 航程状态标签 -->
+        <div class="flex items-center">
+          <el-checkbox :model-value="checkedIds.includes(row.id)" @click.stop @change="toggleCheck(row.id)" />
+          <span class="ml-4px flex-1 truncate text-14px font-600" :title="row.voyage">{{ row.voyage }}</span>
+          <JscStatusTag domain="vessel" :value="row.status" />
+        </div>
+        <!-- 第二行：航线（起运港→目的港）· 目的仓（首个 + 数量） -->
+        <div class="text-12px text-gray-500">
+          {{ row.pol || '-' }} → {{ row.pod || '-' }}
+          <span v-if="row.warehouseNames?.length" class="ml-8px">
+            {{ row.warehouseNames[0] }}<template v-if="row.warehouseNames.length > 1"> 等{{ row.warehouseNames.length }}个</template>
+          </span>
+        </div>
+        <!-- 第三行：开船日 · 预计到港 · 柜子数 · 提单号（首个 + 数量） -->
+        <div class="text-12px text-gray-500">
+          开船 {{ row.etd || '-' }} · 到港 {{ row.eta || '-' }} · 柜 {{ row.containerCount }}
+          <span v-if="row.blNos?.length" class="ml-6px">{{ shorten(row.blNos[0]) }}<template v-if="row.blNos.length > 1"> 等{{ row.blNos.length }}个</template></span>
+        </div>
+        <!-- 第四行：最近截止时间（已过红、48 小时内黄）· 资料缺几项（红字）· 完成度 5 圆点 -->
+        <div class="flex items-center gap-8px text-12px">
+          <span :class="deadlineClass(row.nearestDeadline)">
+            <template v-if="row.nearestDeadline">截止 {{ formatShort(row.nearestDeadline) }}</template>
+            <template v-else>无截止时间</template>
+          </span>
+          <span v-if="row.missingCount" class="text-red-500">缺 {{ row.missingCount }} 项</span>
+          <span class="ml-auto flex items-center gap-3px">
+            <span
+              v-for="t in WORKBENCH_TABS"
+              :key="t.key"
+              class="jsc-dot"
+              :class="`jsc-dot--${listDots[row.id]?.[t.key] || 'gray'}`"
+            ></span>
+          </span>
+        </div>
+      </div>
+      <JscEmptyState v-if="!loading && !list.length" :text="hasFilter ? JSC_EMPTY_HINT.workbenchFiltered : JSC_EMPTY_HINT.workbench">
+        <el-button v-if="!hasFilter" type="primary" @click="emit('create')" v-hasPermi="['jsc:vessel:create']">新建船讯</el-button>
+      </JscEmptyState>
+    </div>
+
+    <Pagination
+      v-if="total > queryParams.pageSize"
+      :total="total"
+      v-model:page="queryParams.pageNo"
+      v-model:limit="queryParams.pageSize"
+      layout="prev, pager, next"
+      small
+      @pagination="getList"
+    />
+  </div>
+</template>
+
+<script setup lang="ts">
+import { formatDate } from '@/utils/formatTime'
+import * as VesselApi from '@/api/jsc/shipping/vessel'
+import type { JscVesselCountVO, JscVesselListTab, JscVesselSortBy, JscVesselVO } from '@/api/jsc/shipping/vessel'
+import ArchiveSelect from '@/views/jsc/components/ArchiveSelect.vue'
+import JscNumberCard from '@/views/jsc/components/JscNumberCard.vue'
+import JscStatusTag from '@/views/jsc/components/JscStatusTag.vue'
+import JscEmptyState from '@/views/jsc/components/JscEmptyState.vue'
+import { JSC_EMPTY_HINT } from '@/views/jsc/components/list'
+import { WORKBENCH_TABS, calcDots, type DotMap } from './progress'
+
+/**
+ * 左栏船讯列表（03）：一票船一张卡片行；统一按柜子状态筛；页签内按“最近截止时间”从早到晚，已过的排最前并标红（后端排好）。
+ * 卡片行的圆点用列表行上的计数算（containerCount / missingCount / hasAnyLoad 等），不等详情。
+ */
+defineOptions({ name: 'JscVesselList' })
+
+const props = defineProps<{
+  /** 当前选中的船讯 id */
+  modelValue?: number
+  /** 左栏页签（默认 waitLoad） */
+  tab?: JscVesselListTab
+}>()
+const emit = defineEmits<{
+  'update:modelValue': [id: number]
+  'update:tab': [tab: JscVesselListTab]
+  create: []
+  'checked-change': [ids: number[]]
+  loaded: [list: JscVesselVO[]]
+}>()
+
+const tab = ref<JscVesselListTab>(props.tab || 'waitLoad')
+const loading = ref(false)
+const list = ref<JscVesselVO[]>([])
+const total = ref(0)
+const checkedIds = ref<number[]>([])
+const etdRange = ref<string[] | undefined>()
+/** 数字卡计数（接口字段 → 卡片名；接口失败时保持 0） */
+const counts = reactive({ ready: 0, todayDeadline: 0, overdue: 0, unchecked: 0 })
+
+/**
+ * 拉数字卡计数。/jsc/vessel/count 后端尚未就绪（404）或任何失败 → 全部归 0、吞掉错误，
+ * 绝不让数字卡拖垮左栏列表（getList 里不 await 它）。
+ */
+const getCounts = async () => {
+  try {
+    const c: JscVesselCountVO = await VesselApi.getVesselCount()
+    counts.ready = c?.waitLoadCount ?? 0
+    counts.todayDeadline = c?.todayDeadlineCount ?? 0
+    counts.overdue = c?.overdueCount ?? 0
+    counts.unchecked = c?.uncheckedCount ?? 0
+  } catch {
+    counts.ready = 0
+    counts.todayDeadline = 0
+    counts.overdue = 0
+    counts.unchecked = 0
+  }
+}
+
+const queryParams = reactive({
+  pageNo: 1,
+  pageSize: 20,
+  keyword: '',
+  projectId: undefined as number | undefined,
+  pod: '',
+  sortBy: 'deadline' as JscVesselSortBy
+})
+
+const hasFilter = computed(
+  () => !!(queryParams.keyword || queryParams.projectId || queryParams.pod || etdRange.value?.length)
+)
+
+const getList = async () => {
+  loading.value = true
+  try {
+    const data = await VesselApi.getVesselPage({
+      pageNo: queryParams.pageNo,
+      pageSize: queryParams.pageSize,
+      tab: tab.value,
+      keyword: queryParams.keyword || undefined,
+      projectId: queryParams.projectId,
+      pod: queryParams.pod || undefined,
+      etdBegin: etdRange.value?.[0],
+      etdEnd: etdRange.value?.[1],
+      sortBy: queryParams.sortBy
+    })
+    list.value = data.list
+    total.value = data.total
+    checkedIds.value = []
+    emit('loaded', data.list)
+  } finally {
+    loading.value = false
+  }
+  // 列表刷完顺手刷数字卡（不 await：count 失败不影响列表）
+  getCounts()
+}
+
+onMounted(getList)
+
+/** 卡片行上的 5 个圆点：用列表行的字段拼一个最小 progress 事实 */
+const listDots = computed<Record<number, DotMap>>(() => {
+  const out: Record<number, DotMap> = {}
+  list.value.forEach((row) => {
+    const waitLoad = row.containerCountWaitLoad || 0
+    const ready = row.containerCountReady || 0
+    out[row.id] = calcDots({
+      vesselId: row.id,
+      status: row.status,
+      deadlines: {
+        siDeadline: row.siDeadline,
+        vgmDeadline: row.vgmDeadline,
+        cyDeadline: row.cyDeadline,
+        customsDeadline: row.customsDeadline,
+        openTime: row.openTime
+      },
+      tab1: {
+        containerCount: row.containerCount,
+        missingBlOrNoCount: 0,
+        missingDeadlineCount: row.missingCount,
+        allBlAndNoFilled: row.missingCount === 0 && row.containerCount > 0
+      },
+      tab2: {
+        hasLoad: row.hasAnyLoad,
+        containerCount: row.containerCount,
+        waitLoadCount: waitLoad,
+        readyCount: ready,
+        frozenCount: 0,
+        uncheckedLoadedCount: row.hasAnyLoad ? waitLoad : 0,
+        blMissingCount: 0,
+        siDiffCount: 0
+      },
+      tab3: {
+        siSubmittedCount: row.siSubmittedCount,
+        siNeedResubmitCount: row.siNeedResubmitCount,
+        blCount: row.blNos?.length || 0,
+        completed: false
+      },
+      tab4: { status: row.status },
+      tab5: { feeCount: 0, paidCount: 0, rejectCount: 0 },
+      archive: { total: 0, uploaded: 0 }
+    })
+  })
+  return out
+})
+
+const shorten = (no: string) => (no.length > 8 ? `${no.slice(0, 8)}…` : no)
+const formatShort = (d: string) => {
+  const day = formatDate(d, 'MM-DD')
+  const hm = d.slice(11, 16)
+  return `${day} ${hm}`
+}
+/** 已过红、48 小时内黄 */
+const deadlineClass = (d?: string | null) => {
+  if (!d) return 'text-gray-400'
+  const diff = new Date(d.replace(' ', 'T')).getTime() - Date.now()
+  return diff < 0 ? 'text-red-500' : diff < 48 * 3600 * 1000 ? 'text-warning' : ''
+}
+
+const handleQuery = () => {
+  queryParams.pageNo = 1
+  getList()
+}
+const switchTab = (name: JscVesselListTab) => {
+  tab.value = name
+  onTabChange()
+}
+const onTabChange = () => {
+  emit('update:tab', tab.value)
+  handleQuery()
+}
+const toggleCheck = (id: number) => {
+  checkedIds.value = checkedIds.value.includes(id) ? checkedIds.value.filter((x) => x !== id) : [...checkedIds.value, id]
+  emit('checked-change', checkedIds.value)
+}
+
+/** 默认选中第一条（进页 / 没选中时） */
+const selectFirstIfNeeded = (current?: number) => {
+  if (!current && list.value.length) emit('update:modelValue', list.value[0].id)
+}
+
+defineExpose({ getList, refresh: getList, selectFirstIfNeeded, sortBy: queryParams.sortBy, setSortBy: (s: JscVesselSortBy) => { queryParams.sortBy = s; handleQuery() } })
+</script>
+
+<style lang="scss" scoped>
+.jsc-vessel-list {
+  display: flex;
+  flex-direction: column;
+  width: 320px;
+  min-width: 320px;
+  height: 100%;
+  padding: 12px;
+  border-right: 1px solid var(--el-border-color-light);
+  overflow: auto;
+
+  &__cards {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-bottom: 10px;
+
+    // :deep() 里不能再嵌套 &（sass 会拼成 :deep(.x)__value 这种非法选择器），子组件内部样式拍平写
+    // 左栏只有 320px、2 列 grid 每格 ≈140px：组件默认 min-width 220px / 26px 字放不下 → 压小；4 张卡显式等高
+    :deep(.jsc-number-card) {
+      display: flex;
+      min-width: 0;
+      min-height: 64px;
+      padding: 8px 10px;
+      margin-left: 0;
+      justify-content: center;
+    }
+
+    :deep(.jsc-number-card__label) {
+      font-size: 12px;
+      white-space: nowrap;
+    }
+
+    :deep(.jsc-number-card__value) {
+      font-size: 20px;
+      line-height: 24px;
+    }
+  }
+
+  &__filter {
+    margin-bottom: 4px;
+
+    :deep(.el-form-item) {
+      margin-right: 0;
+      margin-bottom: 6px;
+    }
+  }
+
+  &__body {
+    flex: 1;
+  }
+}
+
+.jsc-vessel-card {
+  padding: 8px 10px;
+  margin-bottom: 6px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 6px;
+  cursor: pointer;
+  line-height: 20px;
+  transition: background-color 0.15s;
+
+  &:hover {
+    background: var(--el-fill-color-light);
+  }
+
+  &.is-active {
+    border-color: var(--el-color-primary);
+    background: var(--el-color-primary-light-9);
+  }
+}
+
+/* 完成度圆点：五色只用于状态语义 */
+.jsc-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--el-color-info);
+
+  &--blue {
+    background: var(--el-color-primary);
+  }
+  &--yellow {
+    background: var(--el-color-warning);
+  }
+  &--red {
+    background: var(--el-color-danger);
+  }
+  &--green {
+    background: var(--el-color-success);
+  }
+}
+</style>

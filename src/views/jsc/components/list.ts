@@ -21,5 +21,16 @@ export const JSC_EMPTY_HINT = {
   replenish: '还没有补货申请。点【提交申请】发起第一张。',
   purchaseOrder: '还没有采购单。点【新建】下第一张，或去「补货申请」转采购单。',
   shipPlan: '没有货好待出的行。等供应商通知货好后，先填货好日期。',
-  cargoProgress: '这个项目还没有在途的货。'
+  cargoProgress: '这个项目还没有在途的货。',
+  // 出运工作台（第 19 批任务书 §5 前端第 2 条）
+  workbench: '还没有船讯。点【新建船讯】录第一条。',
+  workbenchFiltered: '没有符合条件的船讯。',
+  noVessel: '在左边选一条船讯，或点【新建船讯】。',
+  noContainer: '还没有柜子。点【添加柜子】。',
+  noProvider: '还没录服务公司。点【添加】。',
+  noWaitingCargo: '没有等装柜的货。',
+  noContainerLoading: '这条船讯还没有柜子。去「船讯与柜子」页签添加。',
+  noArchive: '还没有资料。系统生成的会自动出现在这里，其它的点【上传资料】。',
+  customsEmpty: '装柜计划排好后，这里会出现商检单和报关分组。',
+  feeEmpty: '这一票还没有费用。拿到费用确认单后点【新建费用】。'
 } as const

@@ -1,0 +1,233 @@
+<template>
+  <!-- 核对弹窗（带明细表，960px 以上；03「核对弹窗」）：上半原文、下半按供应商分块、实装数三色、多装上限提示 -->
+  <Dialog
+    v-model="dialogVisible"
+    :title="isRecheck ? '重新核对' : '核对'"
+    width="1100px"
+    :before-close="closeGuard.beforeClose"
+  >
+    <!-- 上半：粘贴供应商微信原文，只存档留证 -->
+    <el-form label-width="90px">
+      <el-form-item label="供应商原文">
+        <el-input
+          v-model="feedbackText"
+          type="textarea"
+          :rows="3"
+          placeholder="粘贴供应商微信原文，只存档留证，系统不解析"
+        />
+      </el-form-item>
+    </el-form>
+
+    <!-- 下半：该柜全部 SKU 行，按供应商分块（和装货顺序一致） -->
+    <div v-for="(block, bi) in blocks" :key="block.supplierId" class="mb-12px">
+      <div class="mb-6px flex items-center text-14px">
+        <span class="mr-8px text-gray-400">{{ bi + 1 }}</span>
+        <b>{{ block.supplierName }}</b>
+        <span class="ml-8px text-12px text-gray-400">
+          账期 {{ block.paymentDays ?? '-' }} · {{ settleMethodText(block.settleMethod) }}
+        </span>
+      </div>
+      <el-table :data="block.rows" border size="small">
+        <el-table-column label="SKU" prop="productSku" width="130" show-overflow-tooltip />
+        <el-table-column label="品名" prop="productName" min-width="160" show-overflow-tooltip />
+        <el-table-column label="采购单号" prop="purchaseOrderNo" width="150" show-overflow-tooltip />
+        <el-table-column label="本次装柜数" width="110" align="right">
+          <template #default="{ row }">{{ formatNumber(row.planQty) }}</template>
+        </el-table-column>
+        <el-table-column label="实装数" width="170">
+          <!-- 空 黄 / = 本次装柜数 绿 / ≠ 红；超上限 红 + 拦 -->
+          <template #default="{ row }">
+            <el-input-number
+              v-model="row.actualQty"
+              :min="0"
+              :precision="0"
+              :controls="false"
+              size="small"
+              :class="actualClass(row)"
+              class="!w-1/1"
+            />
+            <div v-if="overLimit(row)" class="text-12px leading-16px text-red-500">{{ overLimitText(row) }}</div>
+          </template>
+        </el-table-column>
+        <el-table-column label="比对结果" width="110" align="center">
+          <template #default="{ row }">
+            <JscStatusTag domain="checkDiff" :value="diffState(row)" />
+          </template>
+        </el-table-column>
+        <el-table-column label="差异原因" min-width="160">
+          <template #default="{ row }">
+            <el-input v-model="row.diffReason" size="small" placeholder="可空" />
+          </template>
+        </el-table-column>
+      </el-table>
+    </div>
+
+    <!-- 重新核对：截单已提交过时，确定后截单资料回到“待重新提交” -->
+    <el-alert
+      v-if="isRecheck && blSiStatus === 'SUBMITTED'"
+      type="warning"
+      :closable="false"
+      show-icon
+      title="这个提单号已提交过截单：重新核对后截单资料会回到“待重新提交”，报关资料需要重新生成。"
+      class="mb-12px"
+    />
+
+    <template #footer>
+      <el-button @click="closeGuard.close(() => (dialogVisible = false))">取 消</el-button>
+      <el-button type="primary" :loading="loading" :disabled="hasOverLimit" @click="submitForm">确 定</el-button>
+    </template>
+  </Dialog>
+</template>
+
+<script setup lang="ts">
+import * as ContainerApi from '@/api/jsc/shipping/container'
+import type { JscContainerDetailVO, JscLoadItemVO } from '@/api/jsc/shipping/container'
+import { JscSettleMethodEnum } from '@/api/jsc/purchase/order'
+import JscStatusTag from '@/views/jsc/components/JscStatusTag.vue'
+import { formatNumber } from '@/views/jsc/components/format'
+import { useDirtyClose } from '@/views/jsc/components/useDirtyClose'
+
+/** 核对弹窗里的一行 */
+type CheckRow = Pick<
+  JscLoadItemVO,
+  | 'id'
+  | 'purchaseOrderNo'
+  | 'productSku'
+  | 'productName'
+  | 'planQty'
+  | 'waitLoadQty'
+  | 'qty'
+  | 'supplierId'
+  | 'supplierName'
+  | 'paymentDays'
+  | 'settleMethod'
+> & { actualQty: number | null; diffReason: string | null }
+
+/** 核对 / 重新核对（03；同一个弹窗）：实装数人工填；少装 / 多装的差量由后端算 */
+defineOptions({ name: 'JscCheckDialog' })
+
+const message = useMessage()
+const emit = defineEmits<{ success: [result: ContainerApi.JscCheckRespVO] }>()
+
+const dialogVisible = ref(false)
+const loading = ref(false)
+const isRecheck = ref(false)
+const container = ref<JscContainerDetailVO>()
+const blSiStatus = ref<JscContainerDetailVO['blSiStatus']>(null)
+const feedbackText = ref('')
+const rows = ref<CheckRow[]>([])
+
+const closeGuard = useDirtyClose(() => ({ rows: rows.value, feedbackText: feedbackText.value }))
+
+/** 按供应商分块，块顺序 = 装货顺序（rows 已按 supplierSort, id 排好，相邻同供应商合并） */
+const blocks = computed(() => {
+  const out: { supplierId: number; supplierName: string; paymentDays?: number | null; settleMethod?: string | null; rows: CheckRow[] }[] = []
+  rows.value.forEach((r) => {
+    const last = out[out.length - 1]
+    if (last && last.supplierId === r.supplierId) last.rows.push(r)
+    else
+      out.push({
+        supplierId: r.supplierId,
+        supplierName: r.supplierName || '',
+        paymentDays: r.paymentDays,
+        settleMethod: r.settleMethod,
+        rows: [r]
+      })
+  })
+  return out
+})
+
+const settleMethodText = (method?: string | null) =>
+  method === JscSettleMethodEnum.BUYOUT ? '买单' : method === JscSettleMethodEnum.NORMAL ? '正报' : '-'
+
+/** 比对结果：实装数空 → 黄（null）；= 本次装柜数 → 绿（false）；≠ → 红（true） */
+const diffState = (row: CheckRow): boolean | null =>
+  row.actualQty == null ? null : row.actualQty !== row.planQty
+
+/** 多装上限：实装数 ≤ 本次装柜数 + 该行待装柜数（未关闭行）。已关闭行例外由后端校验（前端没有 closed 字段，不拦） */
+const limitOf = (row: CheckRow) => row.planQty + row.waitLoadQty
+const overLimit = (row: CheckRow) => row.actualQty != null && row.waitLoadQty > 0 && row.actualQty > limitOf(row)
+const overLimitText = (row: CheckRow) => `实装数超过本次装柜数 + 待装柜数 ${formatNumber(limitOf(row))}`
+const hasOverLimit = computed(() => rows.value.some(overLimit))
+
+const actualClass = (row: CheckRow) => ({
+  'jsc-check-dialog__same': row.actualQty != null && row.actualQty === row.planQty,
+  'jsc-check-dialog__diff': row.actualQty != null && row.actualQty !== row.planQty,
+  'jsc-check-dialog__empty': row.actualQty == null
+})
+
+/** 打开：传柜子详情 + 是否重新核对 */
+const open = (payload: { container: JscContainerDetailVO; isRecheck: boolean }) => {
+  container.value = payload.container
+  isRecheck.value = payload.isRecheck
+  blSiStatus.value = payload.container.blSiStatus ?? null
+  feedbackText.value = ''
+  rows.value = [...payload.container.loadItems]
+    .sort((a, b) => (a.supplierSort ?? 0) - (b.supplierSort ?? 0) || a.id - b.id)
+    .map((i) => ({
+      id: i.id,
+      purchaseOrderNo: i.purchaseOrderNo,
+      productSku: i.productSku,
+      productName: i.productName,
+      planQty: i.planQty,
+      waitLoadQty: i.waitLoadQty,
+      qty: i.qty,
+      supplierId: i.supplierId,
+      supplierName: i.supplierName,
+      paymentDays: i.paymentDays,
+      settleMethod: i.settleMethod,
+      // 重新核对预填上次的实装数（数量不变也可以直接确定）；首次核对空着（必须人工填）
+      actualQty: payload.isRecheck ? i.actualQty ?? null : null,
+      diffReason: i.diffReason ?? null
+    }))
+  dialogVisible.value = true
+  closeGuard.reset()
+}
+
+const submitForm = async () => {
+  if (!container.value) return
+  const empty = rows.value.filter((r) => r.actualQty == null).length
+  if (empty) {
+    message.warning(`还有 ${empty} 行没填实装数`)
+    return
+  }
+  loading.value = true
+  try {
+    const req: ContainerApi.JscCheckReqVO = {
+      containerId: container.value.id,
+      version: container.value.version,
+      feedbackText: feedbackText.value || null,
+      rows: rows.value.map((r) => ({
+        loadItemId: r.id,
+        actualQty: r.actualQty!,
+        diffReason: r.diffReason || null
+      }))
+    }
+    const result = isRecheck.value ? await ContainerApi.recheck(req) : await ContainerApi.confirmCheck(req)
+    dialogVisible.value = false
+    const diffCount = result.rows.filter((r) => r.diffQty !== 0).length
+    const lines = [isRecheck.value ? '重新核对已保存' : '核对完成，柜子状态 = 待出运']
+    if (diffCount) lines.push(`${diffCount} 行和本次装柜数不一致`)
+    if (result.siNeedResubmit) lines.push('这个提单号的截单已回到“待重新提交”，请【重新提交截单】')
+    message.success(lines.join('；'))
+    emit('success', result)
+  } finally {
+    loading.value = false
+  }
+}
+
+defineExpose({ open })
+</script>
+
+<style lang="scss" scoped>
+/* 实装数三色：= 绿 / ≠ 红 / 空 黄 */
+.jsc-check-dialog__same :deep(.el-input__inner) {
+  color: var(--el-color-success);
+}
+.jsc-check-dialog__diff :deep(.el-input__inner) {
+  color: var(--el-color-danger);
+}
+.jsc-check-dialog__empty :deep(.el-input__inner) {
+  color: var(--el-color-warning);
+}
+</style>

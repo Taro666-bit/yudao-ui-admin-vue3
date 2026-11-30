@@ -104,7 +104,15 @@ export const JSC_STATUS_MAP = {
     NONE: ['info', '未核对'],
     CONSISTENT: ['success', '一致'],
     DIFF: ['danger', '有差异']
-  }
+  },
+  // 提单号的截单状态（第 19 批任务书 §3 开头）：没版本 灰；已提交 绿；待重新提交 黄
+  si: {
+    NONE: ['info', '未提交'],
+    SUBMITTED: ['success', '已提交'],
+    NEED_RESUBMIT: ['warning', '待重新提交']
+  },
+  // 核对结果（装柜明细的 lastCheckDiffQty）：非 0 有差异 红；0 一致 绿；null 实装数空 黄（待核对）
+  checkDiff: { true: ['danger', '有差异'], false: ['success', '一致'], null: ['warning', '待核对'] }
 } satisfies Record<string, StatusItem>
 
 export type JscStatusDomain = keyof typeof JSC_STATUS_MAP
