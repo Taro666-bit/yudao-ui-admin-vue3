@@ -19,8 +19,9 @@ export const pickByPriority = (colors: DotColor[]): DotColor =>
  * 后端口径是 "yyyy-MM-dd HH:mm:ss" 字符串（JscVesselProgressRespVO.Deadlines 已加 @JsonFormat）；
  * 但芋道全局把 LocalDateTime 序列化成毫秒时间戳，嵌套 VO 漏注解时就会给数字——
  * 渲染函数里绝不能抛（12-01 的教训：value.replace 炸了整个 router-view 都切不走），所以数字也接住。
+ * 第 20 批 §1 第 9 条：export 出来给本步各面板复用，日期比较一律走它，不许再裸写 new Date(value.replace(...))。
  */
-const toMillis = (value?: string | number | null): number => {
+export const toMillis = (value?: string | number | null): number => {
   if (value == null || value === '') return NaN
   if (typeof value === 'number') return value < 1e12 ? value * 1000 : value
   const n = Number(value)

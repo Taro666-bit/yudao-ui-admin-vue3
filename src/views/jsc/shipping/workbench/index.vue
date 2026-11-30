@@ -8,6 +8,7 @@
         v-model:tab="listTab"
         @create="openVesselForm()"
         @checked-change="(ids) => (checkedIds = ids)"
+        @batch-depart="onBatchDepart"
         @loaded="onListLoaded"
       />
     </div>
@@ -36,13 +37,14 @@
       <div class="jsc-workbench__body">
         <VesselPanel v-if="activeTab === 'vessel'" :vessel="vessel" @edit-vessel="openVesselForm(vessel!)" @create-vessel="openVesselForm()" @refresh="refreshAll" @go-container="goContainer" />
         <LoadingPanel v-else-if="activeTab === 'loading'" :vessel="vessel" @refresh="refreshAll" @go-tab="switchTab" />
-        <CustomsPanel v-else-if="activeTab === 'customs'" />
-        <VoyagePanel v-else-if="activeTab === 'voyage'" :vessel="vessel" />
+        <CustomsPanel v-else-if="activeTab === 'customs'" ref="customsRef" @reload="refreshAll" />
+        <VoyagePanel v-else-if="activeTab === 'voyage'" :vessel="vessel" @reload="refreshAll" @goto="switchTab" />
         <FeePanel v-else-if="activeTab === 'fee'" />
       </div>
     </div>
 
     <VesselForm ref="vesselFormRef" @success="onVesselSaved" />
+    <BatchDepartDialog ref="batchDepartRef" @success="refreshAll" />
   </div>
 </template>
 
@@ -59,6 +61,7 @@ import CustomsPanel from './CustomsPanel.vue'
 import VoyagePanel from './VoyagePanel.vue'
 import FeePanel from './FeePanel.vue'
 import VesselForm from './dialogs/VesselForm.vue'
+import BatchDepartDialog from './dialogs/BatchDepartDialog.vue'
 import { WORKBENCH_TABS, DOT_LABEL, calcDots, tabFromRoute, type WorkbenchTab } from './progress'
 
 /**
@@ -71,19 +74,34 @@ const store = useWorkbenchStore()
 
 const listRef = ref<InstanceType<typeof VesselList>>()
 const vesselFormRef = ref<InstanceType<typeof VesselForm>>()
-/** 左栏勾选的船讯（【批量出运】是第 5 步；这里只收着） */
+const customsRef = ref<InstanceType<typeof CustomsPanel>>()
+const batchDepartRef = ref<InstanceType<typeof BatchDepartDialog>>()
+/** 左栏勾选的船讯（【批量出运】：勾 ≥2 条且都 NOT_DEPARTED 时列表上方出现） */
 const checkedIds = ref<number[]>([])
+
+/** 左栏【批量出运】→ 打开批量弹窗（03 941 行） */
+const onBatchDepart = (rows: JscVesselVO[]) => {
+  batchDepartRef.value?.open({
+    vesselIds: rows.map((r) => r.id),
+    voyages: Object.fromEntries(rows.map((r) => [r.id, r.voyage]))
+  })
+}
 
 const currentVesselId = ref<number | undefined>(store.currentVesselId)
 const activeTab = ref<WorkbenchTab>(tabFromRoute(route.path, route.query.tab as string | undefined))
 const listTab = ref<JscVesselListTab>('waitLoad')
 
-/** 从快捷入口「报关」进来：排序自动切成“按报关进度”，并落到「报关」页签 */
+/** 从快捷入口「报关」进来：排序自动切成“按报关进度”，并落到「报关」页签；进页签③就调一次 /jsc/customs/get（任务书 §3.7～3.12 数据流）。
+ *  放在 watch 而不是只放 switchTab：从菜单「报关（快捷）」直达时 activeTab 初值就是 customs、没经过 switchTab，面板挂载后没人调 load 会一直停在占位。
+ */
 watch(
   () => activeTab.value,
   (tab) => {
     store.setActiveTab(tab)
-    if (tab === 'customs') listRef.value?.setSortBy('customs')
+    if (tab === 'customs') {
+      listRef.value?.setSortBy('customs')
+      if (currentVesselId.value) nextTick(() => customsRef.value?.load(currentVesselId.value))
+    }
   },
   { immediate: true }
 )
@@ -101,18 +119,31 @@ const loadVessel = async () => {
   vessel.value = await VesselApi.getVessel(currentVesselId.value)
 }
 watch(currentVesselId, loadVessel)
+// 左栏换船讯时，页签③跟着重调（面板只靠父组件通知，自己不监听船讯）
+watch(currentVesselId, (id) => {
+  if (id && activeTab.value === 'customs') nextTick(() => customsRef.value?.load(id))
+})
 
 // 详情 provide 给各面板；任何面板改了船讯就调 jscRefreshVessel 重调
 provide('jscVessel', readonly(vessel))
 provide('jscRefreshVessel', loadVessel)
 
+/** ?id= 定位只尝试一次：目标不在当前列表（默认「待装柜」按柜子状态筛，READY 柜子的船讯在「待出运」里）→ 切一次「待出运」再找；还没有就选第一条 */
+let locatingTried = false
 const onListLoaded = (list: JscVesselVO[]) => {
-  // ?id= 定位船讯：只在第一次加载时用
   const queryId = Number(route.query.id)
-  if (queryId && list.some((v) => v.id === queryId)) {
-    currentVesselId.value = queryId
-    return
+  if (queryId && !locatingTried) {
+    if (list.some((v) => v.id === queryId)) {
+      currentVesselId.value = queryId
+      return
+    }
+    if (listTab.value !== 'ready') {
+      locatingTried = true
+      listRef.value?.switchTab('ready')
+      return
+    }
   }
+  locatingTried = true
   // 当前选中的不在这一页里（比如切了页签、删了）→ 选第一条
   if (!currentVesselId.value || !list.some((v) => v.id === currentVesselId.value)) {
     currentVesselId.value = list[0]?.id
@@ -121,6 +152,7 @@ const onListLoaded = (list: JscVesselVO[]) => {
 
 const switchTab = (tab: WorkbenchTab) => {
   activeTab.value = tab
+  // 页签③的 load 统一由上面 activeTab 的 watch 触发，这里不重复调
 }
 
 /** 页签① 点柜号 / 提单号 → 切到「装柜与核对」 */

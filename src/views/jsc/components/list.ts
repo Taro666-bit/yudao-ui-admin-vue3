@@ -32,5 +32,10 @@ export const JSC_EMPTY_HINT = {
   noContainerLoading: '这条船讯还没有柜子。去「船讯与柜子」页签添加。',
   noArchive: '还没有资料。系统生成的会自动出现在这里，其它的点【上传资料】。',
   customsEmpty: '装柜计划排好后，这里会出现商检单和报关分组。',
-  feeEmpty: '这一票还没有费用。拿到费用确认单后点【新建费用】。'
+  feeEmpty: '这一票还没有费用。拿到费用确认单后点【新建费用】。',
+  // 报关页签（第 20 批任务书 §5 前端第 2 条）
+  customsNoSi: '截单提交后，这里会出现报关分组。',
+  customsNoDecl: '还没有报关单。',
+  noDiff: '没有差异。',
+  noBuyout: '这票没有买单货。'
 } as const

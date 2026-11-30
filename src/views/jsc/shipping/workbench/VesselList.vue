@@ -24,6 +24,13 @@
       <el-radio-button value="departed">已出运</el-radio-button>
     </el-radio-group>
 
+    <!-- 批量出运（03 743 行）：勾 ≥ 2 条且都 NOT_DEPARTED 时，列表上方出现 -->
+    <div v-if="canBatchDepart" class="mb-8px">
+      <el-button type="primary" size="small" class="w-full" @click="emit('batch-depart', checkedVessels)" v-hasPermi="['jsc:vessel:batch-depart']">
+        <Icon icon="ep:promotion" class="mr-3px" />批量出运（{{ checkedVessels.length }}）
+      </el-button>
+    </div>
+
     <!-- 筛选：船名航次 / 提单号 / 柜号（一个搜索框）、项目、目的港、日期范围、排序 -->
     <el-form :inline="true" :model="queryParams" size="small" class="jsc-vessel-list__filter" @submit.prevent>
       <el-form-item class="w-full">
@@ -68,7 +75,14 @@
       >
         <!-- 第一行：勾选框 + 船名/航次 + 航程状态标签 -->
         <div class="flex items-center">
-          <el-checkbox :model-value="checkedIds.includes(row.id)" @click.stop @change="toggleCheck(row.id)" />
+          <el-tooltip
+            v-if="row.status !== 'NOT_DEPARTED'"
+            content="已在途 / 已到港的船讯不能批量出运"
+            placement="top"
+          >
+            <span><el-checkbox :model-value="false" disabled @click.stop /></span>
+          </el-tooltip>
+          <el-checkbox v-else :model-value="checkedIds.includes(row.id)" @click.stop @change="toggleCheck(row.id)" />
           <span class="ml-4px flex-1 truncate text-14px font-600" :title="row.voyage">{{ row.voyage }}</span>
           <JscStatusTag domain="vessel" :value="row.status" />
         </div>
@@ -146,6 +160,7 @@ const emit = defineEmits<{
   'update:tab': [tab: JscVesselListTab]
   create: []
   'checked-change': [ids: number[]]
+  'batch-depart': [rows: JscVesselVO[]]
   loaded: [list: JscVesselVO[]]
 }>()
 
@@ -293,12 +308,19 @@ const toggleCheck = (id: number) => {
   emit('checked-change', checkedIds.value)
 }
 
+/**
+ * 批量出运（03 743 行）：勾 ≥ 2 条才显示【批量出运】；
+ * 非 NOT_DEPARTED 的行 checkbox 直接 disabled（带 tooltip），勾进来的都是合法行，不做静默过滤。
+ */
+const checkedVessels = computed(() => list.value.filter((row) => checkedIds.value.includes(row.id)))
+const canBatchDepart = computed(() => checkedVessels.value.length >= 2)
+
 /** 默认选中第一条（进页 / 没选中时） */
 const selectFirstIfNeeded = (current?: number) => {
   if (!current && list.value.length) emit('update:modelValue', list.value[0].id)
 }
 
-defineExpose({ getList, refresh: getList, selectFirstIfNeeded, sortBy: queryParams.sortBy, setSortBy: (s: JscVesselSortBy) => { queryParams.sortBy = s; handleQuery() } })
+defineExpose({ getList, refresh: getList, selectFirstIfNeeded, sortBy: queryParams.sortBy, setSortBy: (s: JscVesselSortBy) => { queryParams.sortBy = s; handleQuery() }, switchTab })
 </script>
 
 <style lang="scss" scoped>

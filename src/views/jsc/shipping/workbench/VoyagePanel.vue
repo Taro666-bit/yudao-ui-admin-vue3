@@ -1,6 +1,48 @@
 <template>
   <div v-if="vessel">
-    <!-- 区块 1：航程时间线（本步只读；【标记到港】【标记完成】是第 5 步） -->
+    <!-- 顶部按钮（03 739～751 行）：按 status 显示——NOT_DEPARTED【出运】；IN_TRANSIT【撤销出运】【强制撤销出运】【标记到港】；ARRIVED【标记完成】 -->
+    <ContentWrap>
+      <div class="flex flex-wrap items-center gap-8px">
+        <el-button
+          v-if="vessel.status === 'NOT_DEPARTED'"
+          type="primary"
+          @click="openDepart"
+          v-hasPermi="['jsc:vessel:depart']"
+        >
+          <Icon icon="ep:promotion" class="mr-3px" />出运
+        </el-button>
+        <template v-if="vessel.status === 'IN_TRANSIT'">
+          <el-button @click="openUndo" v-hasPermi="['jsc:vessel:undo-depart']">
+            <Icon icon="ep:back" class="mr-3px" />撤销出运
+          </el-button>
+          <el-button type="danger" plain @click="openForceRevoke" v-hasPermi="['jsc:vessel:force-revoke']">
+            <Icon icon="ep:warning" class="mr-3px" />强制撤销出运
+          </el-button>
+        </template>
+        <span class="ml-auto flex items-center gap-8px">
+          <el-button
+            v-if="vessel.status === 'IN_TRANSIT'"
+            type="primary"
+            plain
+            @click="openMark('arrived')"
+            v-hasPermi="['jsc:vessel:mark-arrived']"
+          >
+            标记到港
+          </el-button>
+          <el-button
+            v-if="vessel.status === 'ARRIVED'"
+            type="primary"
+            plain
+            @click="openMark('completed')"
+            v-hasPermi="['jsc:vessel:mark-completed']"
+          >
+            标记完成
+          </el-button>
+        </span>
+      </div>
+    </ContentWrap>
+
+    <!-- 区块 1：航程时间线（四节点：未出运 → 在途 → 已到港 → 已完成；当前节点高亮） -->
     <ContentWrap title="航程时间线">
       <el-steps :active="stepIndex" finish-status="success" align-center class="mb-12px">
         <el-step title="未出运" />
@@ -24,7 +66,6 @@
         </template>
         <span v-else>-</span>
       </div>
-      <div class="mt-8px text-12px text-gray-400">【出运】【撤销出运】【标记到港】【标记完成】在后续步骤开放。</div>
     </ContentWrap>
 
     <!-- 区块 2：资料档案袋（锚点 = 船讯；提单号是资料的属性） -->
@@ -125,6 +166,12 @@
 
     <ArchiveUploadDialog ref="uploadRef" @success="loadArchives" />
     <ClearanceChecklistDialog ref="checklistRef" @success="loadChecklist" />
+
+    <!-- 第 5 步弹窗 -->
+    <DepartDialog ref="departRef" @success="emitReload" @goto="gotoTab" />
+    <UndoDepartDialog ref="undoRef" @success="emitReload" />
+    <ForceRevokeDialog ref="forceRef" @success="emitReload" />
+    <MarkVoyageDialog ref="markRef" @success="emitReload" />
   </div>
   <ContentWrap v-else>
     <JscEmptyState :text="JSC_EMPTY_HINT.noVessel" />
@@ -142,19 +189,50 @@ import JscEmptyState from '@/views/jsc/components/JscEmptyState.vue'
 import { JSC_EMPTY_HINT } from '@/views/jsc/components/list'
 import ArchiveUploadDialog from './dialogs/ArchiveUploadDialog.vue'
 import ClearanceChecklistDialog from './dialogs/ClearanceChecklistDialog.vue'
+import DepartDialog from './dialogs/DepartDialog.vue'
+import UndoDepartDialog from './dialogs/UndoDepartDialog.vue'
+import ForceRevokeDialog from './dialogs/ForceRevokeDialog.vue'
+import MarkVoyageDialog from './dialogs/MarkVoyageDialog.vue'
 import { useCopyText } from './textFormat'
 
 /**
- * 页签 ④ 航程与资料（本步）：航程时间线（只读）+ 资料档案袋 + 目的港清关资料清单。
- * 【出运】【撤销出运】【标记到港】【标记完成】是第 5 步，本步不放。
+ * 页签 ④ 航程与资料（第 5 步补全）：顶部按钮（【出运】【撤销出运】【强制撤销出运】【标记到港】【标记完成】按 status 显示）
+ * + 航程时间线（四节点，日期读 actualEtd / arrivedDate / completedDate）+ 资料档案袋 + 目的港清关资料清单。
  */
 defineOptions({ name: 'JscVoyagePanel' })
 
 const props = defineProps<{ vessel?: JscVesselDetailVO | null }>()
+const emit = defineEmits<{ reload: []; goto: [tab: 'vessel' | 'loading' | 'customs'] }>()
 
 const message = useMessage()
 const { copyText } = useCopyText()
 const copiedBl = ref('')
+
+const departRef = ref<InstanceType<typeof DepartDialog>>()
+const undoRef = ref<InstanceType<typeof UndoDepartDialog>>()
+const forceRef = ref<InstanceType<typeof ForceRevokeDialog>>()
+const markRef = ref<InstanceType<typeof MarkVoyageDialog>>()
+
+// ======================== 顶部按钮（第 5 步） ========================
+const openDepart = () => {
+  if (!props.vessel) return
+  departRef.value?.open({ vesselId: props.vessel.id, voyage: props.vessel.voyage })
+}
+const openUndo = () => {
+  if (!props.vessel) return
+  undoRef.value?.open(props.vessel.id)
+}
+const openForceRevoke = () => {
+  if (!props.vessel) return
+  forceRef.value?.open(props.vessel.id)
+}
+const openMark = (mode: 'arrived' | 'completed') => {
+  if (!props.vessel) return
+  markRef.value?.open({ vesselId: props.vessel.id, mode })
+}
+/** 出运弹窗缺项的"去截单 / 去报关"：只跳页签，不直接出运（03 962 行） */
+const gotoTab = (tab: 'vessel' | 'loading' | 'customs') => emit('goto', tab)
+const emitReload = () => emit('reload')
 
 // ======================== 时间线 ========================
 const stepIndex = computed(() => {

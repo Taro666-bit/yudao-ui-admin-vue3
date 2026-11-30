@@ -18,7 +18,7 @@
       </el-form-item>
     </el-form>
 
-    <!-- 下半：该柜全部 SKU 行，按供应商分块（和装货顺序一致） -->
+    <!-- 下半：该柜全部 SKU 行，按供应商分块（和装货顺序一致）；超商检底账的行整行标黄（03 857 行，只提醒不拦确认） -->
     <div v-for="(block, bi) in blocks" :key="block.supplierId" class="mb-12px">
       <div class="mb-6px flex items-center text-14px">
         <span class="mr-8px text-gray-400">{{ bi + 1 }}</span>
@@ -27,7 +27,12 @@
           账期 {{ block.paymentDays ?? '-' }} · {{ settleMethodText(block.settleMethod) }}
         </span>
       </div>
-      <el-table :data="block.rows" border size="small">
+      <el-table
+        :data="block.rows"
+        border
+        size="small"
+        :row-class-name="({ row }: { row: CheckRow }) => (overLedger(row) ? 'jsc-over-ledger' : '')"
+      >
         <el-table-column label="SKU" prop="productSku" width="130" show-overflow-tooltip />
         <el-table-column label="品名" prop="productName" min-width="160" show-overflow-tooltip />
         <el-table-column label="采购单号" prop="purchaseOrderNo" width="150" show-overflow-tooltip />
@@ -35,7 +40,7 @@
           <template #default="{ row }">{{ formatNumber(row.planQty) }}</template>
         </el-table-column>
         <el-table-column label="实装数" width="170">
-          <!-- 空 黄 / = 本次装柜数 绿 / ≠ 红；超上限 红 + 拦 -->
+          <!-- 空 黄 / = 本次装柜数 绿 / ≠ 红；超上限 红 + 拦；超商检底账 行标黄（只提醒不拦） -->
           <template #default="{ row }">
             <el-input-number
               v-model="row.actualQty"
@@ -47,6 +52,7 @@
               class="!w-1/1"
             />
             <div v-if="overLimit(row)" class="text-12px leading-16px text-red-500">{{ overLimitText(row) }}</div>
+            <div v-if="overLedger(row)" class="text-12px leading-16px text-warning">{{ overLedgerText(row) }}</div>
           </template>
         </el-table-column>
         <el-table-column label="比对结果" width="110" align="center">
@@ -101,6 +107,8 @@ type CheckRow = Pick<
   | 'supplierName'
   | 'paymentDays'
   | 'settleMethod'
+  | 'needInspection'
+  | 'ledgerQty'
 > & { actualQty: number | null; diffReason: string | null }
 
 /** 核对 / 重新核对（03；同一个弹窗）：实装数人工填；少装 / 多装的差量由后端算 */
@@ -156,6 +164,14 @@ const actualClass = (row: CheckRow) => ({
   'jsc-check-dialog__empty': row.actualQty == null
 })
 
+/**
+ * 超商检底账提前提醒（03 857 行 / 第 20 批 §3.13 倒数第 3 行，第 4 步留的本步补）：
+ * 需要商检的行、实装数 > 底账数量 → 行标黄 + 文案提示"报关时会被拦住"，不拦确认。
+ */
+const overLedger = (row: CheckRow) =>
+  !!row.needInspection && row.ledgerQty != null && row.actualQty != null && row.actualQty > row.ledgerQty
+const overLedgerText = (row: CheckRow) => `超过商检底账数量 ${formatNumber(row.ledgerQty)}，报关时会被拦住，请先重新生成商检单加量`
+
 /** 打开：传柜子详情 + 是否重新核对 */
 const open = (payload: { container: JscContainerDetailVO; isRecheck: boolean }) => {
   container.value = payload.container
@@ -176,6 +192,8 @@ const open = (payload: { container: JscContainerDetailVO; isRecheck: boolean }) 
       supplierName: i.supplierName,
       paymentDays: i.paymentDays,
       settleMethod: i.settleMethod,
+      needInspection: !!i.needInspection,
+      ledgerQty: i.ledgerQty ?? null,
       // 重新核对预填上次的实装数（数量不变也可以直接确定）；首次核对空着（必须人工填）
       actualQty: payload.isRecheck ? i.actualQty ?? null : null,
       diffReason: i.diffReason ?? null
@@ -229,5 +247,10 @@ defineExpose({ open })
 }
 .jsc-check-dialog__empty :deep(.el-input__inner) {
   color: var(--el-color-warning);
+}
+
+/* 超商检底账的行标黄（03 857 行：只提醒，核对照样能确认） */
+:deep(.el-table .jsc-over-ledger > td.el-table__cell) {
+  background-color: var(--el-color-warning-light-9);
 }
 </style>

@@ -80,8 +80,10 @@ export interface JscLoadItemVO {
   rowVolume?: number | null
   rowWeight?: number | null
   readyDate?: string | null
+  /** 第 5 步给真值：商品 need_inspection=1 且 settle_method=NORMAL */
   needInspection: boolean
-  ledgerQty: null
+  /** 该 供应商 × SKU × 船讯 商检单行的底账数量；没有 → null */
+  ledgerQty: number | null
 }
 
 /** 柜子详情（§3.3.4；含 loadItems） */

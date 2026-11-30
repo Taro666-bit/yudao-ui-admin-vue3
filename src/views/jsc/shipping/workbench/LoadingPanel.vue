@@ -184,7 +184,7 @@
                   </template>
                   <LoadingListPopover :container="details[c.id] || c" :supplier-id="block.supplierId" :supplier-name="block.supplierName" />
                 </div>
-                <!-- 块内行：SKU、品名、采购单号、项目、本次装柜数、实装数、比对结果（核对后才有） -->
+                <!-- 块内行：SKU、品名、采购单号、项目、本次装柜数、实装数、比对结果（核对后才有）；需要商检的行显示底账数量（第 5 步给真值） -->
                 <el-table :data="block.rows" size="small">
                   <el-table-column label="SKU" prop="productSku" width="120" show-overflow-tooltip />
                   <el-table-column label="品名" prop="productName" min-width="140" show-overflow-tooltip />
@@ -195,6 +195,9 @@
                   </el-table-column>
                   <el-table-column label="实装数" width="90" align="right">
                     <template #default="{ row }">{{ row.actualQty == null ? '-' : formatNumber(row.actualQty) }}</template>
+                  </el-table-column>
+                  <el-table-column v-if="rowHasInspection(block)" label="底账数量" width="90" align="right">
+                    <template #default="{ row }">{{ row.needInspection ? (row.ledgerQty == null ? '未回传' : formatNumber(row.ledgerQty)) : '-' }}</template>
                   </el-table-column>
                   <el-table-column label="比对结果" width="90" align="center">
                     <!-- lastCheckDiffQty 非 0 红 / 0 绿 / null 黄（实装数空） -->
@@ -394,6 +397,9 @@ const blockCount = (containerId: number) => blocksOf(containerId).length
 /** 比对结果：核对后才有；lastCheckDiffQty 非 0 红 / 0 绿 / null 黄 */
 const checkDiffState = (row: JscLoadItemVO): boolean | null =>
   row.lastCheckDiffQty == null ? null : row.lastCheckDiffQty !== 0
+
+/** 块里有要商检的行才显示"底账数量"列（第 5 步 needInspection / ledgerQty 真值） */
+const rowHasInspection = (block: Block) => block.rows.some((row) => !!row.needInspection)
 
 // ======================== 柜子行操作 ========================
 const loadDialogRef = ref<InstanceType<typeof LoadDialog>>()

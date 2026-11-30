@@ -256,6 +256,18 @@ export const getVesselCount = (): Promise<JscVesselCountVO> => {
   return request.get({ url: '/jsc/vessel/count' })
 }
 
+// ======================== 第 5 步：标记到港 / 标记完成（§3.4；接口在 JscVesselController） ========================
+
+// 标记到港（权限 jsc:vessel:mark-arrived；IN_TRANSIT → ARRIVED；arrivedDate yyyy-MM-dd 必填）
+export const markVesselArrived = (data: { vesselId: number; arrivedDate: string }): Promise<boolean> => {
+  return request.put({ url: '/jsc/vessel/mark-arrived', data })
+}
+
+// 标记完成（权限 jsc:vessel:mark-completed；ARRIVED → COMPLETED；completedDate 入仓日期 yyyy-MM-dd 必填）
+export const markVesselCompleted = (data: { vesselId: number; completedDate: string }): Promise<boolean> => {
+  return request.put({ url: '/jsc/vessel/mark-completed', data })
+}
+
 // ======================== 服务商清单（§3.2；权限全部 jsc:vessel:update） ========================
 
 /** 服务商清单入参 */

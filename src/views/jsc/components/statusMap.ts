@@ -95,16 +95,16 @@ export const JSC_STATUS_MAP = {
     DRAFT: ['info', '未确认'],
     CONFIRMED: ['success', '已确认']
   },
-  // 是否商检：HS 编码为空时 null = 待确认（黄），不默认成“否”
-  needInspection: { true: ['', '是'], false: ['info', '否'], null: ['warning', '待确认'] },
-  // 报关字段：未满 黄；满 绿
-  customsField: { true: ['success', '已填齐'], false: ['warning', '未填齐'] },
   // 三单核对：一致 绿；有差异 红；没核对 灰
   docCheckResult: {
     NONE: ['info', '未核对'],
     CONSISTENT: ['success', '一致'],
     DIFF: ['danger', '有差异']
   },
+  // 是否商检：HS 编码为空时 null = 待确认（黄），不默认成“否”
+  needInspection: { true: ['', '是'], false: ['info', '否'], null: ['warning', '待确认'] },
+  // 报关字段：未满 黄；满 绿
+  customsField: { true: ['success', '已填齐'], false: ['warning', '未填齐'] },
   // 提单号的截单状态（第 19 批任务书 §3 开头）：没版本 灰；已提交 绿；待重新提交 黄
   si: {
     NONE: ['info', '未提交'],
@@ -112,7 +112,26 @@ export const JSC_STATUS_MAP = {
     NEED_RESUBMIT: ['warning', '待重新提交']
   },
   // 核对结果（装柜明细的 lastCheckDiffQty）：非 0 有差异 红；0 一致 绿；null 实装数空 黄（待核对）
-  checkDiff: { true: ['danger', '有差异'], false: ['success', '一致'], null: ['warning', '待核对'] }
+  checkDiff: { true: ['danger', '有差异'], false: ['success', '一致'], null: ['warning', '待核对'] },
+  // 报关分组状态（第 20 批 §5 前端第 2 条）：待截单 灰 / 待商检回传 黄 / 可生成 蓝 / 已生成 绿；已过期由调用处传 text（expired=true 时组标黄）
+  customsGroup: {
+    WAIT_SI: ['info', '待截单'],
+    WAIT_INSPECTION: ['warning', '待商检'],
+    READY: ['primary', '可生成'],
+    GENERATED: ['success', '已生成']
+  },
+  // 商检单状态：未生成 灰 / 已生成 绿
+  inspection: {
+    NOT_GENERATED: ['info', '未生成'],
+    GENERATED: ['success', '已生成']
+  },
+  // 报关单行的底账校验（B 区明细 / C 区行）：超底账 红；已回传且没超 绿；没回传 灰（文案由调用处传）
+  ledgerCheck: { true: ['danger', '超底账'], false: ['success', '已回传'] },
+  // 草稿类型（出运弹窗"草稿生成缺项"分组标明）：正报合同 蓝；买单结算单 黄
+  billType: {
+    NORMAL: ['primary', '正报合同'],
+    BUYOUT: ['warning', '买单结算单']
+  }
 } satisfies Record<string, StatusItem>
 
 export type JscStatusDomain = keyof typeof JSC_STATUS_MAP
