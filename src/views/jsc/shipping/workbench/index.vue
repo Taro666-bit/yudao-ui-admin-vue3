@@ -128,22 +128,24 @@ watch(currentVesselId, (id) => {
 provide('jscVessel', readonly(vessel))
 provide('jscRefreshVessel', loadVessel)
 
-/** ?id= 定位只尝试一次：目标不在当前列表（默认「待装柜」按柜子状态筛，READY 柜子的船讯在「待出运」里）→ 切一次「待出运」再找；还没有就选第一条 */
-let locatingTried = false
+/** ?id= 定位：目标不在当前列表（默认「待装柜」按柜子状态筛，READY 柜子的船讯在「待出运」里）→ 切一次「待出运」再找；还没有就选第一条。
+ *  locateDone 只在"找到了"或"切过一次还没有"时置 true——切页签那次不能置，否则第二次 onListLoaded 直接跳过匹配（shot-step5 抓到的）。
+ */
+let locateDone = false
 const onListLoaded = (list: JscVesselVO[]) => {
   const queryId = Number(route.query.id)
-  if (queryId && !locatingTried) {
+  if (queryId && !locateDone) {
     if (list.some((v) => v.id === queryId)) {
+      locateDone = true
       currentVesselId.value = queryId
       return
     }
     if (listTab.value !== 'ready') {
-      locatingTried = true
       listRef.value?.switchTab('ready')
       return
     }
+    locateDone = true
   }
-  locatingTried = true
   // 当前选中的不在这一页里（比如切了页签、删了）→ 选第一条
   if (!currentVesselId.value || !list.some((v) => v.id === currentVesselId.value)) {
     currentVesselId.value = list[0]?.id
