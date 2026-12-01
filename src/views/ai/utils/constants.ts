@@ -580,7 +580,7 @@ export const WriteExample = {
     sceneParams: { mode: '润色' }
   },
   [AiWriteTypeEnum.TRANSLATE]: {
-    originalContent: '芋道是一个开源的快速开发平台。\n\n- 支持多租户\n- 支持工作流',
+    originalContent: '聚思臣是一个跨境电商中台管理系统。\n\n- 支持多租户\n- 支持工作流',
     sceneParams: {
       sourceLanguage: AiWriteOptionEnum.AUTO,
       targetLanguage: 3,
