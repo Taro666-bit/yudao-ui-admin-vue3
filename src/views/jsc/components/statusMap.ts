@@ -76,11 +76,24 @@ export const JSC_STATUS_MAP = {
     PAID: ['success', '已付款'],
     CANCELLED: ['info', '已作废']
   },
-  // 物流子付款单：已确认 黄；已付款 绿；已作废 灰
+  // 物流子付款单：待付款 黄；已付款 绿；已作废 灰（第 6 步照 03 的 2.7 改名，原“已确认”只用在合同上）
   subPayment: {
-    UNPAID: ['warning', '已确认'],
+    UNPAID: ['warning', '待付款'],
     PAID: ['success', '已付款'],
     CANCELLED: ['info', '已作废']
+  },
+  // 物流费用单（03 的 2.8，第 12 批 03-2 改名）：录费用中 灰；待付款 黄；被退回 黄（原因在状态旁）；已付款 绿；已作废 灰
+  feeOrder: {
+    EDITING: ['info', '录费用中'],
+    CONFIRMED: ['warning', '待付款'],
+    REJECTED: ['warning', '被退回'],
+    PAID: ['success', '已付款'],
+    CANCELLED: ['info', '已作废']
+  },
+  // 定金流水来源（03 定金流水页“来源”列）：手录 / 付款单抵扣；余额相关的 VOID 由调用处显示“已作废”
+  depositSource: {
+    MANUAL: ['primary', '手录'],
+    PAYMENT: ['warning', '付款单抵扣']
   },
   // 采购付款单已逾期
   overdue: { true: ['danger', '已逾期'] },

@@ -37,5 +37,11 @@ export const JSC_EMPTY_HINT = {
   customsNoSi: '截单提交后，这里会出现报关分组。',
   customsNoDecl: '还没有报关单。',
   noDiff: '没有差异。',
-  noBuyout: '这票没有买单货。'
+  noBuyout: '这票没有买单货。',
+  // 第 6 步：合同与付款（03 的 458 / 799 / 1042 / 1058 / 1080 行原文）
+  contractNormal: '船讯转出运后，这里会出现合同草稿。',
+  contractBuyout: '船讯转出运后，这里会出现结算单草稿。',
+  purchasePayment: '没有待付的采购款。',
+  subPayment: '没有待回填的物流费用。',
+  deposit: '还没有定金流水。点【新建】记第一笔。'
 } as const

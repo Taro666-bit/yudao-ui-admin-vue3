@@ -102,7 +102,8 @@ export interface JscVesselProgressVO {
     completed: boolean
   }
   tab4: { status: JscVesselStatus }
-  tab5: { feeCount: number; paidCount: number; rejectCount: number }
+  /** tab5：费用单三个数 + editingCount（评审 A9 / §3.5 新增：EDITING 张数；页签⑤数字卡用） */
+  tab5: { feeCount: number; paidCount: number; rejectCount: number; editingCount: number }
   archive: {
     total: number
     uploaded: number

@@ -39,7 +39,7 @@ const base = (over: Partial<JscVesselProgressVO> = {}): JscVesselProgressVO => (
   },
   tab3: { siSubmittedCount: 0, siNeedResubmitCount: 0, blCount: 0, completed: false },
   tab4: { status: 'NOT_DEPARTED' },
-  tab5: { feeCount: 0, paidCount: 0, rejectCount: 0 },
+  tab5: { feeCount: 0, paidCount: 0, rejectCount: 0, editingCount: 0 },
   archive: { total: 0, uploaded: 0 },
   ...over
 })
@@ -256,13 +256,13 @@ describe('feeDot（⑤ 费用）', () => {
     expect(feeDot(base())).toBe('gray')
   })
   it('有费用单在录费用中 → 蓝', () => {
-    expect(feeDot(base({ tab5: { feeCount: 2, paidCount: 0, rejectCount: 0 } }))).toBe('blue')
+    expect(feeDot(base({ tab5: { feeCount: 2, paidCount: 0, rejectCount: 0, editingCount: 0 } }))).toBe('blue')
   })
   it('被退回 → 黄', () => {
-    expect(feeDot(base({ tab5: { feeCount: 2, paidCount: 0, rejectCount: 1 } }))).toBe('yellow')
+    expect(feeDot(base({ tab5: { feeCount: 2, paidCount: 0, rejectCount: 1, editingCount: 0 } }))).toBe('yellow')
   })
   it('所有子付款单已付款 → 绿', () => {
-    expect(feeDot(base({ tab5: { feeCount: 2, paidCount: 2, rejectCount: 0 } }))).toBe('green')
+    expect(feeDot(base({ tab5: { feeCount: 2, paidCount: 2, rejectCount: 0, editingCount: 0 } }))).toBe('green')
   })
 })
 

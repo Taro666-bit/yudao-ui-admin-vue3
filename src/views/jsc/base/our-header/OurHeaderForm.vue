@@ -31,6 +31,16 @@
             <el-input v-model="formData.phone" placeholder="请输入电话" maxlength="32" />
           </el-form-item>
         </el-col>
+        <el-col :span="12">
+          <el-form-item label="开户行" prop="bankName">
+            <el-input v-model="formData.bankName" placeholder="请输入开户行" maxlength="100" />
+          </el-form-item>
+        </el-col>
+        <el-col :span="12">
+          <el-form-item label="银行账号" prop="accountNo">
+            <el-input v-model="formData.accountNo" placeholder="请输入银行账号" maxlength="64" />
+          </el-form-item>
+        </el-col>
         <el-col :span="24">
           <el-form-item label="地址" prop="address">
             <el-input v-model="formData.address" placeholder="请输入地址" maxlength="500" />
@@ -88,7 +98,9 @@ const defaultFormData = (): OurHeaderApi.JscOurHeaderVO => ({
   addressEn: '',
   creditCode: '',
   customsCode: '',
-  phone: ''
+  phone: '',
+  bankName: '',
+  accountNo: ''
 })
 const formData = ref<OurHeaderApi.JscOurHeaderVO>(defaultFormData())
 const closeGuard = useDirtyClose(() => formData.value)

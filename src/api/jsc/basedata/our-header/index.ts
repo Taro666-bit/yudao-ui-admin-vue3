@@ -11,6 +11,10 @@ export interface JscOurHeaderVO {
   creditCode?: string // 统一社会信用代码
   customsCode?: string // 海关注册编码
   phone?: string
+  /** 开户行（第 6 步追加：合同导出“我方开户行”印真值，后端正在加字段） */
+  bankName?: string
+  /** 银行账号（同上） */
+  accountNo?: string
   remark?: string
   /** 行标黄的提示：缺英文名或信用代码（报关时会用到）；空 = 不标黄。由后端判定 */
   warnTip?: string

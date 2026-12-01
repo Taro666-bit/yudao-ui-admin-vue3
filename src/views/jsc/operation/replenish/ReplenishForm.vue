@@ -73,7 +73,6 @@
 </template>
 
 <script setup lang="ts">
-import * as ShopApi from '@/api/jsc/basedata/shop'
 import * as ReplenishApi from '@/api/jsc/operation/replenish'
 import ArchiveSelect from '@/views/jsc/components/ArchiveSelect.vue'
 import { useDirtyClose } from '@/views/jsc/components/useDirtyClose'

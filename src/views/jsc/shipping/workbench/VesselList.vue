@@ -271,7 +271,8 @@ const listDots = computed<Record<number, DotMap>>(() => {
         completed: false
       },
       tab4: { status: row.status },
-      tab5: { feeCount: 0, paidCount: 0, rejectCount: 0 },
+      // 评审 A9：tab5 加了 editingCount（列表行兜底值 0，真值看 get-progress）
+      tab5: { feeCount: 0, paidCount: 0, rejectCount: 0, editingCount: 0 },
       archive: { total: 0, uploaded: 0 }
     })
   })
