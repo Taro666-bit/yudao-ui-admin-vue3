@@ -206,7 +206,6 @@ export interface JscVesselFormVO {
 export interface JscVesselPageReqVO extends PageParam {
   tab?: JscVesselListTab
   keyword?: string
-  projectId?: number
   pod?: string
   etdBegin?: string
   etdEnd?: string

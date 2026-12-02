@@ -36,9 +36,6 @@
       <el-form-item class="w-full">
         <el-input v-model="queryParams.keyword" placeholder="船名航次 / 提单号 / 柜号" clearable @keyup.enter="handleQuery" @clear="handleQuery" />
       </el-form-item>
-      <el-form-item class="w-full">
-        <ArchiveSelect archive="project" v-model="queryParams.projectId" @change="handleQuery" />
-      </el-form-item>
       <el-form-item>
         <el-input v-model="queryParams.pod" placeholder="目的港" clearable @keyup.enter="handleQuery" @clear="handleQuery" class="!w-140px" />
       </el-form-item>
@@ -136,7 +133,6 @@
 import { formatDate } from '@/utils/formatTime'
 import * as VesselApi from '@/api/jsc/shipping/vessel'
 import type { JscVesselCountVO, JscVesselListTab, JscVesselSortBy, JscVesselVO } from '@/api/jsc/shipping/vessel'
-import ArchiveSelect from '@/views/jsc/components/ArchiveSelect.vue'
 import JscNumberCard from '@/views/jsc/components/JscNumberCard.vue'
 import JscStatusTag from '@/views/jsc/components/JscStatusTag.vue'
 import JscEmptyState from '@/views/jsc/components/JscEmptyState.vue'
@@ -196,13 +192,12 @@ const queryParams = reactive({
   pageNo: 1,
   pageSize: 20,
   keyword: '',
-  projectId: undefined as number | undefined,
   pod: '',
   sortBy: 'deadline' as JscVesselSortBy
 })
 
 const hasFilter = computed(
-  () => !!(queryParams.keyword || queryParams.projectId || queryParams.pod || etdRange.value?.length)
+  () => !!(queryParams.keyword || queryParams.pod || etdRange.value?.length)
 )
 
 const getList = async () => {
@@ -213,7 +208,6 @@ const getList = async () => {
       pageSize: queryParams.pageSize,
       tab: tab.value,
       keyword: queryParams.keyword || undefined,
-      projectId: queryParams.projectId,
       pod: queryParams.pod || undefined,
       etdBegin: etdRange.value?.[0],
       etdEnd: etdRange.value?.[1],

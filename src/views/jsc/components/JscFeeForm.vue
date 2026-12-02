@@ -132,9 +132,9 @@
 
     <template #footer>
       <el-button @click="closeGuard.close(() => (dialogVisible = false))">取 消</el-button>
-      <!-- 暂存（状态“录费用中”） / 确认（转待付款，二次确认） -->
+      <!-- 暂存（状态“录费用中”） / 确认（转待付款，二次确认）：确认要走 /confirm 接口，按 jsc:logistics-fee:confirm 判显隐（2026-12-02 复查 C3） -->
       <el-button :loading="formLoading" @click="submitForm('save')">暂 存</el-button>
-      <el-button type="primary" :loading="formLoading" @click="submitForm('confirm')">确 认</el-button>
+      <el-button v-hasPermi="['jsc:logistics-fee:confirm']" type="primary" :loading="formLoading" @click="submitForm('confirm')">确 认</el-button>
     </template>
   </Dialog>
 </template>
