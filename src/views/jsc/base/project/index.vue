@@ -74,10 +74,19 @@
           <JscStatusTag domain="commonStatus" :value="row.status" />
         </template>
       </el-table-column>
-      <el-table-column label="操作" width="140" align="center" fixed="right">
+      <el-table-column label="操作" width="200" align="center" fixed="right">
         <template #default="{ row }">
           <el-button link type="primary" @click="openForm('update', row.id)" v-hasPermi="['jsc:project:update']">
             编辑
+          </el-button>
+          <!-- 利润参数（v1.6）：按 项目 × 国家 × 平台 一套，和店铺无关 -->
+          <el-button
+            link
+            type="primary"
+            @click="openProfitParam(row)"
+            v-hasPermi="['jsc:profit-param:update']"
+          >
+            利润参数
           </el-button>
           <el-button link type="danger" @click="handleDelete(row.id)" v-hasPermi="['jsc:project:delete']">
             删除
@@ -105,6 +114,8 @@
 
   <!-- 新增 / 编辑弹窗 -->
   <ProjectForm ref="formRef" @success="getList" />
+  <!-- 利润参数弹窗（v1.6）：站点 = 项目涉及国家 × 平台字典 -->
+  <ProfitParamDialog ref="profitRef" />
 </template>
 
 <script setup lang="ts">
@@ -112,6 +123,7 @@ import { DICT_TYPE, getIntDictOptions } from '@/utils/dict'
 import * as ProjectApi from '@/api/jsc/basedata/project'
 import { JSC_PAGE_SIZE } from '@/api/jsc/common/constants'
 import ProjectForm from './ProjectForm.vue'
+import ProfitParamDialog from './ProfitParamDialog.vue'
 import ProjectMemberPanel from './ProjectMemberPanel.vue'
 import JscStatusTag from '@/views/jsc/components/JscStatusTag.vue'
 import JscRowWarnTag from '@/views/jsc/components/JscRowWarnTag.vue'
@@ -169,6 +181,12 @@ const resetQuery = () => {
 const formRef = ref()
 const openForm = (type: string, id?: number) => {
   formRef.value.open(type, id)
+}
+
+/** 利润参数（v1.6）：传整行，弹窗里按项目拉站点列表 */
+const profitRef = ref()
+const openProfitParam = (row: ProjectApi.JscProjectVO) => {
+  profitRef.value.open(row)
 }
 
 /** 删除：未被任何单据引用 → “确定删除？”；已被引用 → 后端拦住并列出哪些单据在用 */

@@ -150,6 +150,7 @@
 
 <script setup lang="ts">
 import * as SelectionApi from '@/api/jsc/operation/selection'
+import * as BaseParamApi from '@/api/jsc/basedata/base-param'
 import type { JscShopVO } from '@/api/jsc/basedata/shop'
 import { DICT_TYPE, getDictLabel } from '@/utils/dict'
 import OuterPackFields from '@/views/jsc/components/OuterPackFields.vue'
@@ -221,7 +222,13 @@ const formRules = reactive({
 // ---------- 利润核算（v1.4） ----------
 /** 选中的店铺（从下拉选项里捞出来拿国家 / 平台 / 币种）；项目换了就清掉 */
 const selectedShop = ref<JscShopVO | null>(null)
-const siteCurrency = computed(() => profit.result.value?.currency || '')
+/**
+ * 店铺币种（v1.6 修）：自动算的 currency 只在 AUTO 分支有值（后端 manual 分支不回 currency，已核
+ * JscProfitCalcService#manual），所以手填模式下要单独问一次利润参数接口拿币种。
+ * 没配参数的站点回 configured=false、currency 空 → 标签退回「预计售价（站点币种）」，不报错。
+ */
+const shopCurrency = ref('')
+const siteCurrency = computed(() => profit.result.value?.currency || shopCurrency.value || '')
 
 const profit = useProfitCalc({
   calc: SelectionApi.calcProfit,
@@ -255,8 +262,23 @@ watch(
   }
 )
 /** ArchiveSelect 的 change 直接吐整条记录（含国家 / 平台），不用再查 */
-const onShopSelected = (record: Record<string, any> | undefined) => {
+const onShopSelected = async (record: Record<string, any> | undefined) => {
   selectedShop.value = (record as JscShopVO | undefined) ?? null
+  // v1.6 修：选完店铺先问一次站点参数拿币种（手填模式下标签也能带出币种）；接口失败不卡手填流程
+  shopCurrency.value = ''
+  const shop = selectedShop.value
+  if (shop && formData.value.projectId && shop.countryCode && shop.platformCode) {
+    try {
+      const param = await BaseParamApi.getProfitParam({
+        projectId: formData.value.projectId,
+        countryCode: shop.countryCode,
+        platformCode: shop.platformCode
+      })
+      shopCurrency.value = param.currency || ''
+    } catch {
+      // 拿不到币种就退回「预计售价（站点币种）」，不报错
+    }
+  }
   scheduleCalc()
 }
 
@@ -325,6 +347,7 @@ const resetForm = () => {
   formRef.value?.clearValidate()
   closeGuard.reset()
   selectedShop.value = null
+  shopCurrency.value = ''
   profit.reset()
 }
 </script>
