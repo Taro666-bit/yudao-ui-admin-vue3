@@ -184,8 +184,8 @@ const goContainer = (_containerId: number) => {
 }
 
 /** 待核对柜卡（2026-12-03 v1.5.1）：选中有待核对柜子的船讯（取当前页签列表里第一个 containerCountWaitLoad > 0 且 hasAnyLoad 的），右栏跳「装柜与核对」 */
-const jumpToUnchecked = () => {
-  const target = listRef.value?.findUnchecked()
+const jumpToUnchecked = async () => {
+  const target = await listRef.value?.findUnchecked()
   if (!target) return
   activeKey.value = target.id
   activeTab.value = 'loading'

@@ -129,7 +129,7 @@
           </span>
         </div>
       </div>
-      <JscEmptyState v-if="!loading && !list.length" :text="hasFilter ? JSC_EMPTY_HINT.workbenchFiltered : JSC_EMPTY_HINT.workbench">
+      <JscEmptyState v-if="!loading && !list.length" :text="tab === 'ready' && !list.length ? '没有待出运的船讯（柜子全部待出运的才在这里）' : (hasFilter ? JSC_EMPTY_HINT.workbenchFiltered : JSC_EMPTY_HINT.workbench)">
         <el-button v-if="!hasFilter" type="primary" @click="emit('create')" v-hasPermi="['jsc:vessel:create']">新建船讯</el-button>
       </JscEmptyState>
     </div>
@@ -323,11 +323,16 @@ const switchTab = (name: JscVesselListTab) => {
   tab.value = name
   onTabChange()
 }
-/** 今日截止 / 已过截止卡（2026-12-03 v1.5.1）：按截止时间筛左栏，再点一次取消 */
+/** 今日截止 / 已过截止卡（2026-12-03 v1.5.1）：先切回「待装柜」页签（这类船讯都在那里），再按截止时间筛左栏，再点一次取消 */
 const switchDeadline = (d: 'today' | 'overdue') => {
+  if (tab.value !== 'waitLoad') {
+    tab.value = 'waitLoad'
+    emit('update:tab', 'waitLoad')
+  }
   queryParams.deadline = queryParams.deadline === d ? undefined : d
   counts.deadlineFilter = queryParams.deadline || ''
-  handleQuery()
+  queryParams.pageNo = 1
+  getList()
 }
 const onTabChange = () => {
   queryParams.deadline = undefined
@@ -347,9 +352,18 @@ const toggleCheck = (id: number) => {
 const checkedVessels = computed(() => list.value.filter((row) => checkedIds.value.includes(row.id)))
 const canBatchDepart = computed(() => checkedVessels.value.length >= 2)
 
-/** 待核对柜卡（2026-12-03 v1.5.1）：取当前页签列表里第一个 containerCountWaitLoad > 0 且 hasAnyLoad 的船讯，没有 → undefined */
-const findUnchecked = () =>
-  list.value.find((v) => (v.containerCountWaitLoad || 0) > 0 && v.hasAnyLoad)
+/** 待核对柜卡（2026-12-03 v1.5.1）：先切回「待装柜」页签（有待核对柜子的船讯都在那里），取列表里第一个 containerCountWaitLoad > 0 且 hasAnyLoad 的船讯，没有 → undefined */
+const findUnchecked = async () => {
+  if (tab.value !== 'waitLoad') {
+    tab.value = 'waitLoad'
+    emit('update:tab', 'waitLoad')
+    queryParams.deadline = undefined
+    counts.deadlineFilter = ''
+    queryParams.pageNo = 1
+    await getList()
+  }
+  return list.value.find((v) => (v.containerCountWaitLoad || 0) > 0 && v.hasAnyLoad)
+}
 
 defineExpose({
   getList,
