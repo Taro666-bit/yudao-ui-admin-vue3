@@ -219,6 +219,27 @@ const getLoginFormCache = () => {
       tenantName: loginForm.tenantName ? loginForm.tenantName : loginData.loginForm.tenantName
     }
   }
+  // 缓存里的租户名可能已经不存在（如品牌改名后旧浏览器还记着旧租户名）：
+  // 校验一次，查不到就回落到 env 默认值，并把缓存修正，避免登录时一直弹「请输入租户名称」
+  validateCachedTenantName()
+}
+const validateCachedTenantName = async () => {
+  if (loginData.tenantEnable !== 'true') return
+  const cachedName = loginData.loginForm.tenantName
+  if (!cachedName) return
+  try {
+    const tenantId = await LoginApi.getTenantIdByName(cachedName)
+    if (tenantId) return
+    const fallbackName = import.meta.env.VITE_APP_DEFAULT_LOGIN_TENANT || ''
+    if (!fallbackName || fallbackName === cachedName) return
+    const fallbackId = await LoginApi.getTenantIdByName(fallbackName)
+    if (!fallbackId) return
+    loginData.loginForm.tenantName = fallbackName
+    authUtil.setLoginForm(loginData.loginForm)
+    authUtil.setTenantId(fallbackId)
+  } catch {
+    // 校验失败不影响登录流程，按原逻辑走
+  }
 }
 // 根据域名，获得租户信息
 const getTenantByWebsite = async () => {
