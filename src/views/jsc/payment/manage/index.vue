@@ -145,6 +145,7 @@ import { BaseDataApi } from '@/api/jsc/baseData'
 import { ContractApi } from '@/api/jsc/contract'
 import { PaymentApi } from '@/api/jsc/payment'
 import { ShipInfoApi } from '@/api/jsc/shipping'
+import { JSC_PAGE_SIZE } from '@/api/jsc/common/constants'
 import type {
   PaymentVO,
   PurchaseContractVO,
@@ -165,7 +166,7 @@ const total = ref(0)
 const queryFormRef = ref()
 const queryParams = reactive({
   pageNo: 1,
-  pageSize: 10,
+  pageSize: JSC_PAGE_SIZE,
   no: undefined,
   type: undefined,
   companyKey: undefined,

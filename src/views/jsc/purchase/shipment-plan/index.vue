@@ -330,6 +330,7 @@ import type { JscShipPlanItemVO, JscShipPlanTab } from '@/api/jsc/purchase/ship-
 import * as BulkOrderApi from '@/api/jsc/purchase/bulk-order'
 import type { JscBulkOrderVO } from '@/api/jsc/purchase/bulk-order'
 import { JscSettleMethodEnum } from '@/api/jsc/purchase/order'
+import { JSC_PAGE_SIZE } from '@/api/jsc/common/constants'
 import { hasPermission } from '@/directives/permission/hasPermi'
 import ArchiveSelect from '@/views/jsc/components/ArchiveSelect.vue'
 import JscNumberCard from '@/views/jsc/components/JscNumberCard.vue'
@@ -370,7 +371,7 @@ const selectedRows = ref<JscShipPlanItemVO[]>([])
 
 const queryParams = reactive({
   pageNo: 1,
-  pageSize: 10,
+  pageSize: JSC_PAGE_SIZE,
   no: undefined as string | undefined,
   supplierId: undefined as number | undefined,
   projectId: undefined as number | undefined,
@@ -387,7 +388,7 @@ const bulkTotal = ref(0)
 const arrivingId = ref<number>()
 const bulkQueryParams = reactive({
   pageNo: 1,
-  pageSize: 10,
+  pageSize: JSC_PAGE_SIZE,
   status: undefined as string | undefined,
   forwarderId: undefined as number | undefined
 })

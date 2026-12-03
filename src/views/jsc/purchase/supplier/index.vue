@@ -194,6 +194,7 @@ import { DICT_TYPE, getIntDictOptions } from '@/utils/dict'
 import { hasPermission } from '@/directives/permission/hasPermi'
 import * as SupplierApi from '@/api/jsc/basedata/supplier'
 import { JscPayMethodEnum } from '@/api/jsc/common/enums'
+import { JSC_PAGE_SIZE } from '@/api/jsc/common/constants'
 import SupplierForm from './SupplierForm.vue'
 import JscEmptyState from '@/views/jsc/components/JscEmptyState.vue'
 import JscImportDialog from '@/views/jsc/components/JscImportDialog.vue'
@@ -220,7 +221,7 @@ const detailMap = reactive<Record<number, SupplierApi.JscSupplierVO>>({})
 const hasDepositQuery = hasPermission(['jsc:deposit:query'])
 const queryParams = reactive({
   pageNo: 1,
-  pageSize: 10,
+  pageSize: JSC_PAGE_SIZE,
   name: undefined as string | undefined,
   cityPath: undefined as number[] | undefined,
   invoiceEnabled: undefined as boolean | undefined,

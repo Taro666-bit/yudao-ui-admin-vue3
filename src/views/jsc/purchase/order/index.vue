@@ -173,6 +173,7 @@ import download from '@/utils/download'
 import { dateFormatter } from '@/utils/formatTime'
 import * as PurchaseOrderApi from '@/api/jsc/purchase/order'
 import type { JscPurchaseOrderVO } from '@/api/jsc/purchase/order'
+import { JSC_PAGE_SIZE } from '@/api/jsc/common/constants'
 import PurchaseOrderForm from './PurchaseOrderForm.vue'
 import ArchiveSelect from '@/views/jsc/components/ArchiveSelect.vue'
 import JscStatusTag from '@/views/jsc/components/JscStatusTag.vue'
@@ -200,7 +201,7 @@ const total = ref(0)
 const submittingId = ref<number>()
 const queryParams = reactive({
   pageNo: 1,
-  pageSize: 10,
+  pageSize: JSC_PAGE_SIZE,
   no: undefined as string | undefined,
   supplierId: undefined as number | undefined,
   projectId: undefined as number | undefined,

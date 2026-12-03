@@ -119,6 +119,7 @@
 import { DICT_TYPE, getStrDictOptions } from '@/utils/dict'
 import * as WarehouseApi from '@/api/jsc/basedata/warehouse'
 import { JscWarehouseTypeEnum } from '@/api/jsc/common/enums'
+import { JSC_PAGE_SIZE } from '@/api/jsc/common/constants'
 import WarehouseForm from './WarehouseForm.vue'
 import JscStatusTag from '@/views/jsc/components/JscStatusTag.vue'
 import JscRowWarnTag from '@/views/jsc/components/JscRowWarnTag.vue'
@@ -141,7 +142,7 @@ const list = ref<WarehouseApi.JscWarehouseVO[]>([])
 const total = ref(0)
 const queryParams = reactive({
   pageNo: 1,
-  pageSize: 10,
+  pageSize: JSC_PAGE_SIZE,
   name: undefined as string | undefined,
   countryCode: undefined as string | undefined,
   type: undefined as string | undefined

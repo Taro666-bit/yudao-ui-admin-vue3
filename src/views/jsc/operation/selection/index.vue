@@ -196,6 +196,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { dateFormatter } from '@/utils/formatTime'
 import * as UserApi from '@/api/system/user'
 import * as SelectionApi from '@/api/jsc/operation/selection'
+import { JSC_PAGE_SIZE } from '@/api/jsc/common/constants'
 import { hasPermission } from '@/directives/permission/hasPermi'
 import SelectionForm from './SelectionForm.vue'
 import SelectionDetail from './SelectionDetail.vue'
@@ -232,7 +233,7 @@ const waitApproveCount = ref(0)
 const userList = ref<UserApi.UserVO[]>([])
 const queryParams = reactive({
   pageNo: 1,
-  pageSize: 10,
+  pageSize: JSC_PAGE_SIZE,
   name: undefined as string | undefined,
   projectId: undefined as number | undefined,
   categoryId: undefined as number | undefined,

@@ -161,6 +161,7 @@ import { JSC_EMPTY_HINT } from '@/views/jsc/components/list'
 import { formatAmount } from '@/views/jsc/components/format'
 import { loadVesselOptions } from '@/views/jsc/components/financeShared'
 import type { JscVesselVO } from '@/api/jsc/shipping/vessel'
+import { JSC_PAGE_SIZE } from '@/api/jsc/common/constants'
 
 /** 财务 > 物流费用付款（03 的 1043～1058 行）。行 = 子付款单（paymentType = LOGISTICS）；
  *  物流负责人的【新建费用】【确认】也在这页（按钮按权限显示）。 */
@@ -195,7 +196,7 @@ const total = ref(0)
 const queryFormRef = ref()
 const queryParams = reactive({
   pageNo: 1,
-  pageSize: 10,
+  pageSize: JSC_PAGE_SIZE,
   serviceProviderId: undefined as number | undefined,
   payMethod: undefined as 'PUBLIC' | 'PRIVATE' | undefined,
   vesselId: undefined as number | undefined

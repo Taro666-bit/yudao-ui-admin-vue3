@@ -91,6 +91,7 @@
 <script setup lang="ts">
 import * as OurHeaderApi from '@/api/jsc/basedata/our-header'
 import { JscRegionTypeEnum } from '@/api/jsc/common/enums'
+import { JSC_PAGE_SIZE } from '@/api/jsc/common/constants'
 import OurHeaderForm from './OurHeaderForm.vue'
 import JscRowWarnTag from '@/views/jsc/components/JscRowWarnTag.vue'
 import JscEmptyState from '@/views/jsc/components/JscEmptyState.vue'
@@ -111,7 +112,7 @@ const list = ref<OurHeaderApi.JscOurHeaderVO[]>([])
 const total = ref(0)
 const queryParams = reactive({
   pageNo: 1,
-  pageSize: 10,
+  pageSize: JSC_PAGE_SIZE,
   name: undefined as string | undefined,
   regionType: undefined as string | undefined
 })

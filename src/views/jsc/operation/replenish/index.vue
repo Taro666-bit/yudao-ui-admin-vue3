@@ -147,6 +147,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessageBox } from 'element-plus'
 import * as UserApi from '@/api/system/user'
 import * as ReplenishApi from '@/api/jsc/operation/replenish'
+import { JSC_PAGE_SIZE } from '@/api/jsc/common/constants'
 import { hasPermission } from '@/directives/permission/hasPermi'
 import ReplenishForm from './ReplenishForm.vue'
 import ReplenishDetail from './ReplenishDetail.vue'
@@ -174,7 +175,7 @@ const waitAuditCount = ref(0)
 const userList = ref<UserApi.UserVO[]>([])
 const queryParams = reactive({
   pageNo: 1,
-  pageSize: 10,
+  pageSize: JSC_PAGE_SIZE,
   shopId: undefined as number | undefined,
   projectId: undefined as number | undefined,
   applicantId: undefined as number | undefined,

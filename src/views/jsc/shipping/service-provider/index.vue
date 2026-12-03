@@ -148,6 +148,7 @@ import download from '@/utils/download'
 import { DICT_TYPE, getIntDictOptions } from '@/utils/dict'
 import * as ServiceProviderApi from '@/api/jsc/basedata/service-provider'
 import { JscPayMethodEnum, JscRegionTypeEnum } from '@/api/jsc/common/enums'
+import { JSC_PAGE_SIZE } from '@/api/jsc/common/constants'
 import ServiceProviderForm from './ServiceProviderForm.vue'
 import JscRowWarnTag from '@/views/jsc/components/JscRowWarnTag.vue'
 import JscEmptyState from '@/views/jsc/components/JscEmptyState.vue'
@@ -174,7 +175,7 @@ const total = ref(0)
 const detailMap = reactive<Record<number, ServiceProviderApi.JscServiceProviderVO>>({})
 const queryParams = reactive({
   pageNo: 1,
-  pageSize: 10,
+  pageSize: JSC_PAGE_SIZE,
   name: undefined as string | undefined,
   regionType: undefined as string | undefined,
   status: undefined as number | undefined

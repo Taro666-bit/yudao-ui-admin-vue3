@@ -84,6 +84,7 @@
 import { BaseDataApi } from '@/api/jsc/baseData'
 import { PurchaseOrderApi } from '@/api/jsc/purchase'
 import type { ProjectVO, SupplierVO, WarehouseVO } from '@/api/jsc/types'
+import { JSC_PAGE_SIZE } from '@/api/jsc/common/constants'
 import ShipDialog from './ShipDialog.vue'
 
 defineOptions({ name: 'JscShippingOutbound' })
@@ -97,7 +98,7 @@ const tableRef = ref()
 const shipDialogRef = ref()
 const queryParams = reactive({
   pageNo: 1,
-  pageSize: 10,
+  pageSize: JSC_PAGE_SIZE,
   orderNo: undefined,
   supplierId: undefined,
   warehouseId: undefined,

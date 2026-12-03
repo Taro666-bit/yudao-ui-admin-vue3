@@ -110,6 +110,7 @@
 <script setup lang="ts">
 import { DICT_TYPE, getIntDictOptions } from '@/utils/dict'
 import * as ProjectApi from '@/api/jsc/basedata/project'
+import { JSC_PAGE_SIZE } from '@/api/jsc/common/constants'
 import ProjectForm from './ProjectForm.vue'
 import ProjectMemberPanel from './ProjectMemberPanel.vue'
 import JscStatusTag from '@/views/jsc/components/JscStatusTag.vue'
@@ -128,7 +129,7 @@ const total = ref(0)
 const ownerList = ref<ProjectApi.JscProjectOwnerVO[]>([]) // 第 14 批 #3：负责人筛选的候选同新建弹窗
 const queryParams = reactive({
   pageNo: 1,
-  pageSize: 10,
+  pageSize: JSC_PAGE_SIZE,
   name: undefined as string | undefined,
   ownerUserId: undefined as number | undefined,
   status: undefined as number | undefined

@@ -143,6 +143,7 @@ import { DICT_TYPE, getStrDictOptions } from '@/utils/dict'
 import * as UserApi from '@/api/system/user'
 import * as ProjectApi from '@/api/jsc/basedata/project'
 import * as ShopApi from '@/api/jsc/basedata/shop'
+import { JSC_PAGE_SIZE } from '@/api/jsc/common/constants'
 import ShopForm from './ShopForm.vue'
 import JscStatusTag from '@/views/jsc/components/JscStatusTag.vue'
 import JscRowWarnTag from '@/views/jsc/components/JscRowWarnTag.vue'
@@ -162,7 +163,7 @@ const userList = ref<UserApi.UserVO[]>([])
 const projectList = ref<ProjectApi.JscProjectVO[]>([])
 const queryParams = reactive({
   pageNo: 1,
-  pageSize: 10,
+  pageSize: JSC_PAGE_SIZE,
   name: undefined as string | undefined,
   projectId: undefined as number | undefined,
   platformCode: undefined as string | undefined,

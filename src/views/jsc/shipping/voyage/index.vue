@@ -30,6 +30,7 @@
 import { useRouter } from 'vue-router'
 import { ContainerApi, ShipInfoApi, ShippingBaseApi, VoyageApi } from '@/api/jsc/shipping'
 import type { ContainerVO, ShipInfoVO, VoyageOrderVO, WarehouseVO } from '@/api/jsc/types'
+import { JSC_PAGE_SIZE } from '@/api/jsc/common/constants'
 
 defineOptions({ name: 'JscShippingVoyage' })
 const router = useRouter()
@@ -41,7 +42,7 @@ const containers = ref<ContainerVO[]>([])
 const warehouses = ref<WarehouseVO[]>([])
 const summaries = ref<Record<number, any[]>>({})
 const queryFormRef = ref()
-const queryParams = reactive({ pageNo: 1, pageSize: 10, no: undefined, status: undefined, showVoid: false })
+const queryParams = reactive({ pageNo: 1, pageSize: JSC_PAGE_SIZE, no: undefined, status: undefined, showVoid: false })
 const shipOf = (id: number) => ships.value.find((item) => item.id === id)
 const containersOf = (row: VoyageOrderVO) => containers.value.filter((item) => row.containerIds.includes(item.id))
 const warehouseName = (row: VoyageOrderVO) => {

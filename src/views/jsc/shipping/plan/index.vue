@@ -62,6 +62,7 @@
 import { useRouter } from 'vue-router'
 import { ContainerApi, ShipInfoApi, ShippingBaseApi, VoyageApi, CONTAINER_CAPACITY } from '@/api/jsc/shipping'
 import type { ContainerVO, ServiceProviderVO, ShipInfoVO, SupplierVO, WarehouseVO } from '@/api/jsc/types'
+import { JSC_PAGE_SIZE } from '@/api/jsc/common/constants'
 import ShipInfoDialog from './components/ShipInfoDialog.vue'
 import LoadContainerDialog from './components/LoadContainerDialog.vue'
 import SortDialog from './components/SortDialog.vue'
@@ -87,7 +88,7 @@ const sortDialogRef = ref()
 const listDialogRef = ref()
 const checkDialogRef = ref()
 const cutoffDialogRef = ref()
-const queryParams = reactive({ pageNo: 1, pageSize: 10, blNo: undefined, containerNo: undefined, status: undefined })
+const queryParams = reactive({ pageNo: 1, pageSize: JSC_PAGE_SIZE, blNo: undefined, containerNo: undefined, status: undefined })
 const shipOf = (id: number) => shipInfos.value.find((item) => item.id === id)
 const warehouseName = (id: number) => warehouses.value.find((item) => item.id === id)?.name || id
 const providerName = (id?: number) => providers.value.find((item) => item.id === id)?.name || '-'

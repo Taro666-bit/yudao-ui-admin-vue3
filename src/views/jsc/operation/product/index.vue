@@ -188,6 +188,7 @@ import { useRoute, useRouter } from 'vue-router'
 import download from '@/utils/download'
 import * as ProductApi from '@/api/jsc/basedata/product'
 import * as HsCodeApi from '@/api/jsc/basedata/hs-code'
+import { JSC_PAGE_SIZE } from '@/api/jsc/common/constants'
 import ProductForm from './ProductForm.vue'
 import ArchiveSelect from '@/views/jsc/components/ArchiveSelect.vue'
 import JscStatusTag from '@/views/jsc/components/JscStatusTag.vue'
@@ -223,7 +224,7 @@ const total = ref(0)
 const missingCount = ref(0)
 const queryParams = reactive({
   pageNo: 1,
-  pageSize: 10,
+  pageSize: JSC_PAGE_SIZE,
   keyword: undefined as string | undefined,
   categoryId: undefined as number | undefined,
   supplierId: undefined as number | undefined,

@@ -40,10 +40,10 @@ const props = defineProps({
     type: Number,
     default: 1
   },
-  // 每页显示条目个数：pageSize
+  // 每页显示条目个数：pageSize（默认 50，与 jsc 页面的 JSC_PAGE_SIZE 一致；页面显式传入时以页面为准）
   limit: {
     type: Number,
-    default: 20
+    default: 50
   },
   // 设置最大页码按钮数。 页码按钮的数量，当总页数超过该值时会折叠
   // 移动端页码按钮的数量端默认值 5

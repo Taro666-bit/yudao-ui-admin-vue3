@@ -133,6 +133,7 @@
 <script setup lang="ts">
 import * as CargoProgressApi from '@/api/jsc/operation/cargo-progress'
 import type { JscCargoProgressTab, JscCargoProgressVO } from '@/api/jsc/operation/cargo-progress'
+import { JSC_PAGE_SIZE } from '@/api/jsc/common/constants'
 import ArchiveSelect from '@/views/jsc/components/ArchiveSelect.vue'
 import JscStatusTag from '@/views/jsc/components/JscStatusTag.vue'
 import JscQtyChain from '@/views/jsc/components/JscQtyChain.vue'
@@ -154,7 +155,7 @@ const list = ref<JscCargoProgressVO[]>([])
 const total = ref(0)
 const queryParams = reactive({
   pageNo: 1,
-  pageSize: 10,
+  pageSize: JSC_PAGE_SIZE,
   projectId: undefined as number | undefined,
   shopId: undefined as number | undefined,
   keyword: undefined as string | undefined,

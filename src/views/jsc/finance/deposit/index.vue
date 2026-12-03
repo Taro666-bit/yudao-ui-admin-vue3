@@ -86,6 +86,7 @@
 <script setup lang="ts">
 import * as DepositApi from '@/api/jsc/finance/deposit'
 import type { JscDepositRecordVO } from '@/api/jsc/finance/deposit'
+import { JSC_PAGE_SIZE } from '@/api/jsc/common/constants'
 import { checkPermi } from '@/utils/permission'
 import ArchiveSelect from '@/views/jsc/components/ArchiveSelect.vue'
 import JscStatusTag from '@/views/jsc/components/JscStatusTag.vue'
@@ -111,7 +112,7 @@ const total = ref(0)
 const queryFormRef = ref()
 const queryParams = reactive({
   pageNo: 1,
-  pageSize: 10,
+  pageSize: JSC_PAGE_SIZE,
   supplierId: undefined as number | undefined,
   payDate: undefined as string[] | undefined
 })

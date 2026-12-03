@@ -113,6 +113,7 @@ import { dateFormatter } from '@/utils/formatTime'
 import { handleTree } from '@/utils/tree'
 import * as CategoryApi from '@/api/jsc/basedata/category'
 import * as ProductApi from '@/api/jsc/basedata/product'
+import { JSC_PAGE_SIZE } from '@/api/jsc/common/constants'
 import CategoryForm from './CategoryForm.vue'
 import JscEmptyState from '@/views/jsc/components/JscEmptyState.vue'
 import { JSC_EMPTY_HINT } from '@/views/jsc/components/list'
@@ -223,7 +224,7 @@ const productList = ref<ProductApi.JscProductVO[]>([])
 const productTotal = ref(0)
 const productQuery = reactive({
   pageNo: 1,
-  pageSize: 10,
+  pageSize: JSC_PAGE_SIZE,
   categoryId: undefined as number | undefined
 })
 

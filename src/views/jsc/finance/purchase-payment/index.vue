@@ -150,6 +150,7 @@
 <script setup lang="ts">
 import * as PaymentApi from '@/api/jsc/finance/payment'
 import type { JscPaymentVO } from '@/api/jsc/finance/payment'
+import { JSC_PAGE_SIZE } from '@/api/jsc/common/constants'
 import { checkPermi } from '@/utils/permission'
 import ArchiveSelect from '@/views/jsc/components/ArchiveSelect.vue'
 import JscNumberCard from '@/views/jsc/components/JscNumberCard.vue'
@@ -201,7 +202,7 @@ const total = ref(0)
 const queryFormRef = ref()
 const queryParams = reactive({
   pageNo: 1,
-  pageSize: 10,
+  pageSize: JSC_PAGE_SIZE,
   supplierId: undefined as number | undefined,
   payMethod: undefined as 'PUBLIC' | 'PRIVATE' | undefined,
   dueDate: undefined as string[] | undefined

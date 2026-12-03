@@ -109,6 +109,7 @@
 <script setup lang="ts">
 import { DICT_TYPE, getIntDictOptions, getStrDictOptions } from '@/utils/dict'
 import * as ConsigneeApi from '@/api/jsc/basedata/consignee'
+import { JSC_PAGE_SIZE } from '@/api/jsc/common/constants'
 import ConsigneeForm from './ConsigneeForm.vue'
 import JscRowWarnTag from '@/views/jsc/components/JscRowWarnTag.vue'
 import JscEmptyState from '@/views/jsc/components/JscEmptyState.vue'
@@ -126,7 +127,7 @@ const list = ref<ConsigneeApi.JscConsigneeVO[]>([])
 const total = ref(0)
 const queryParams = reactive({
   pageNo: 1,
-  pageSize: 10,
+  pageSize: JSC_PAGE_SIZE,
   nameEn: undefined as string | undefined,
   countryCode: undefined as string | undefined,
   status: undefined as number | undefined

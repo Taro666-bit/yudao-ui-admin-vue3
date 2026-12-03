@@ -212,6 +212,7 @@ import {
   missingLabelsOf
 } from '@/views/jsc/components/financeShared'
 import type { JscVesselVO } from '@/api/jsc/shipping/vessel'
+import { JSC_PAGE_SIZE } from '@/api/jsc/common/constants'
 
 /** 采购 > 采购结算（03 的 415～458 行）：正报合同 / 买单结算两页签，草稿确认后自动进财务待付池 */
 defineOptions({ name: 'JscPurchaseSettlement' })
@@ -264,7 +265,7 @@ const total = ref(0)
 const queryFormRef = ref()
 const queryParams = reactive({
   pageNo: 1,
-  pageSize: 10,
+  pageSize: JSC_PAGE_SIZE,
   no: undefined as string | undefined,
   supplierId: undefined as number | undefined,
   vesselId: undefined as number | undefined,
