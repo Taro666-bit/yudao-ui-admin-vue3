@@ -1,14 +1,15 @@
 <template>
-  <!-- 提交选品（表单弹窗 720px）：品名、项目、分类、长宽高必填；两个价、毛利率、回报率、附件可空 -->
+  <!-- 提交选品（表单弹窗 860px，标签在上方）：品名、项目、分类、长宽高必填；店铺、两个价、比率、附件可空 -->
   <Dialog v-model="dialogVisible" title="提交选品" width="860px" :before-close="closeGuard.beforeClose">
     <el-form
       ref="formRef"
       v-loading="formLoading"
       :model="formData"
       :rules="formRules"
-      label-width="110px"
+      label-position="top"
+      class="sel-form"
     >
-      <el-row>
+      <el-row :gutter="16">
         <el-col :span="24">
           <el-form-item label="品名" prop="name">
             <el-input v-model="formData.name" placeholder="请输入品名" maxlength="200" />
@@ -27,12 +28,12 @@
         </el-col>
         <!-- 目标店铺（v1.4）：选填；选了才能定「国家 + 平台」自动算利润。只列本项目的店铺 -->
         <el-col :span="8">
-          <el-form-item label="目标店铺" prop="shopId">
+          <el-form-item label="目标店铺（选填）" prop="shopId">
             <ArchiveSelect
               v-model="formData.shopId"
               archive="shop"
               :filter="(item) => !formData.projectId || item.projectId === formData.projectId"
-              :placeholder="formData.projectId ? '选填，选了自动算利润' : '先选项目'"
+              :placeholder="formData.projectId ? '选了自动算利润' : '先选项目'"
               :disabled="!formData.projectId"
               clearable
               @change="onShopSelected"
@@ -41,50 +42,25 @@
         </el-col>
         <el-col :span="8">
           <el-form-item label="单件长（厘米）" prop="length">
-            <el-input-number
-              v-model="formData.length"
-              :min="0.01"
-              :precision="2"
-              :controls="false"
-              placeholder="请输入"
-              class="!w-1/1"
-              @change="scheduleCalc"
-            />
+            <el-input-number v-model="formData.length" :min="0.01" :precision="2" :controls="false" placeholder="请输入" class="!w-1/1" @change="scheduleCalc" />
           </el-form-item>
         </el-col>
         <el-col :span="8">
           <el-form-item label="单件宽（厘米）" prop="width">
-            <el-input-number
-              v-model="formData.width"
-              :min="0.01"
-              :precision="2"
-              :controls="false"
-              placeholder="请输入"
-              class="!w-1/1"
-              @change="scheduleCalc"
-            />
+            <el-input-number v-model="formData.width" :min="0.01" :precision="2" :controls="false" placeholder="请输入" class="!w-1/1" @change="scheduleCalc" />
           </el-form-item>
         </el-col>
         <el-col :span="8">
           <el-form-item label="单件高（厘米）" prop="height">
-            <el-input-number
-              v-model="formData.height"
-              :min="0.01"
-              :precision="2"
-              :controls="false"
-              placeholder="请输入"
-              class="!w-1/1"
-              @change="scheduleCalc"
-            />
+            <el-input-number v-model="formData.height" :min="0.01" :precision="2" :controls="false" placeholder="请输入" class="!w-1/1" @change="scheduleCalc" />
           </el-form-item>
         </el-col>
-        <!-- 外箱尺寸（2026-12-03 v1.1）：非必填，知道就填；采购审批通过带到商品，装柜有外箱按箱算体积 -->
+        <!-- 外箱尺寸（v1.1）：开关一行，4 项一行；组件自带 form-item，外面不再套 -->
         <el-col :span="24">
-          <el-form-item label="外箱尺寸" class="!mb-0">
-            <OuterPackFields :model="formData" :span="6" :show-hint="false" />
-          </el-form-item>
+          <OuterPackFields :model="formData" :span="6" :show-hint="false" />
         </el-col>
-        <!-- 利润核算（v1.4）：店铺 + 长宽高 + 两个价填齐 → 当场算，不用点按钮；没配参数黄色提示回退手填；改了自动算的数标手填 -->
+
+        <!-- 利润核算（v1.4）：店铺 + 长宽高 + 两个价填齐 → 当场算；没配参数黄色提示回退手填；改了自动算的数标手填 -->
         <el-col :span="24">
           <div class="profit-card">
             <div class="profit-head">
@@ -92,14 +68,17 @@
               <span v-if="profit.state.value === 'auto'" class="profit-tag profit-tag-auto">自动算</span>
               <span v-else-if="profit.state.value === 'overridden'" class="profit-tag profit-tag-manual">手填（已改自动算的数）</span>
               <span v-else-if="profit.state.value === 'manual'" class="profit-tag profit-tag-manual">手填</span>
-              <span v-else-if="formData.shopId" class="profit-hint">填齐两个价后自动算</span>
-              <span v-else class="profit-hint">选了目标店铺、填齐下面 3 项，毛利率和回报率自动算</span>
-            </div>
-            <div v-if="selectedShop" class="profit-site">
-              {{ countryLabel(selectedShop.countryCode) }} · {{ platformLabel(selectedShop.platformCode) }}
-              <span v-if="profit.result.value?.exchangeRate != null" class="text-gray-400">
-                · 1 {{ siteCurrency }} = {{ profit.result.value.exchangeRate }} 元
+              <span v-else class="profit-tag profit-tag-idle">未算</span>
+              <span class="profit-site">
+                <template v-if="selectedShop">
+                  {{ countryLabel(selectedShop.countryCode) }} · {{ platformLabel(selectedShop.platformCode) }}
+                  <span v-if="profit.result.value?.exchangeRate != null" class="text-gray-400">· 1 {{ siteCurrency }} = {{ profit.result.value.exchangeRate }} 元</span>
+                </template>
+                <span v-else class="text-gray-400">未选店铺</span>
               </span>
+            </div>
+            <div class="profit-hint">
+              {{ profitHint }}
             </div>
             <el-alert
               v-if="profit.state.value === 'manual' && profit.manualReason.value"
@@ -109,96 +88,55 @@
               show-icon
               class="!mb-12px"
             />
-            <el-row :gutter="12">
+            <el-row :gutter="16">
               <el-col :span="12">
-                <el-form-item label="采购到仓价" prop="refPurchasePrice">
-                  <el-input-number
-                    v-model="formData.refPurchasePrice"
-                    :min="0"
-                    :precision="2"
-                    :controls="false"
-                    placeholder="选填"
-                    class="!w-1/1"
-                    @change="scheduleCalc"
-                  />
-                  <div class="w-full text-12px leading-18px text-gray-400">人民币，运营自己估的</div>
+                <el-form-item label="采购到仓价（元，人民币）" prop="refPurchasePrice">
+                  <el-input-number v-model="formData.refPurchasePrice" :min="0" :precision="2" :controls="false" placeholder="选填，运营自己估" class="!w-1/1" @change="scheduleCalc" />
                 </el-form-item>
               </el-col>
               <el-col :span="12">
-                <el-form-item prop="estSalePrice">
-                  <template #label>
-                    预计售价<span v-if="siteCurrency" class="text-gray-400">（{{ siteCurrency }}）</span>
-                  </template>
-                  <el-input-number
-                    v-model="formData.estSalePrice"
-                    :min="0"
-                    :precision="2"
-                    :controls="false"
-                    placeholder="选填"
-                    class="!w-1/1"
-                    @change="scheduleCalc"
-                  />
+                <el-form-item :label="siteCurrency ? `预计售价（${siteCurrency}）` : '预计售价（站点币种）'" prop="estSalePrice">
+                  <el-input-number v-model="formData.estSalePrice" :min="0" :precision="2" :controls="false" placeholder="选填" class="!w-1/1" @change="scheduleCalc" />
                 </el-form-item>
               </el-col>
               <el-col :span="12">
-                <el-form-item label="毛利率" prop="grossMargin">
-                  <el-input-number
-                    v-model="formData.grossMargin"
-                    :min="0"
-                    :precision="2"
-                    :controls="false"
-                    :placeholder="profit.state.value === 'auto' ? '' : '选填，百分数'"
-                    class="!w-1/1"
-                    @change="onResultChange"
-                  />
-                  <div v-if="profit.state.value !== 'auto'" class="w-full text-12px leading-18px text-gray-400">
-                    百分数，如 35 = 35%
-                  </div>
+                <el-form-item label="毛利率（%）" prop="grossMargin">
+                  <el-input-number v-model="formData.grossMargin" :min="0" :precision="2" :controls="false" :placeholder="profit.state.value === 'auto' ? '' : '选填，百分数，如 35 = 35%'" class="!w-1/1" @change="onResultChange" />
                 </el-form-item>
               </el-col>
               <el-col :span="12">
-                <el-form-item label="资金回报率" prop="roi">
-                  <el-input-number
-                    v-model="formData.roi"
-                    :min="0"
-                    :precision="2"
-                    :controls="false"
-                    :placeholder="profit.state.value === 'auto' ? '' : '选填，百分数'"
-                    class="!w-1/1"
-                    @change="onResultChange"
-                  />
+                <el-form-item label="资金回报率（%）" prop="roi">
+                  <el-input-number v-model="formData.roi" :min="0" :precision="2" :controls="false" :placeholder="profit.state.value === 'auto' ? '' : '选填，百分数，如 35 = 35%'" class="!w-1/1" @change="onResultChange" />
                 </el-form-item>
               </el-col>
             </el-row>
-            <!-- 明细：自动算出来才有；运营改了数也留着做参照 -->
+            <!-- 明细：自动算出来才有；运营改了数也留着做参照。两列紧凑表，照设计图 -->
             <div v-if="profit.showResult.value && profit.result.value?.calcDetail" class="profit-detail">
               <div class="profit-detail-title">核算明细（{{ siteCurrency }}）</div>
               <div class="profit-detail-grid">
-                <span>体积</span><span>{{ fmt(profit.result.value.calcDetail.volume, 6) }} m³</span>
-                <span>头程</span><span>{{ fmt(profit.result.value.calcDetail.headFreight, 2) }} 元</span>
-                <span>到仓成本</span><span>{{ fmt(profit.result.value.calcDetail.arrivalCostCny, 2) }} 元 = {{ fmt(profit.result.value.calcDetail.arrivalCostLocal, 2) }} {{ siteCurrency }}</span>
+                <span>单件体积</span><span>{{ fmt(profit.result.value.calcDetail.volume, 6) }} m³</span>
+                <span>头程费用</span><span>{{ fmt(profit.result.value.calcDetail.headFreight, 2) }} 元</span>
+                <span>到仓成本</span><span>{{ fmt(profit.result.value.calcDetail.arrivalCostLocal, 2) }} {{ siteCurrency }} <span class="text-gray-400">（{{ fmt(profit.result.value.calcDetail.arrivalCostCny, 2) }} 元）</span></span>
                 <span>发货费用</span><span>{{ fmt(profit.result.value.calcDetail.shipFee, 2) }}</span>
-                <span>广告费</span><span>{{ fmt(profit.result.value.calcDetail.adFee, 2) }}</span>
-                <span>货损</span><span>{{ fmt(profit.result.value.calcDetail.lossFee, 2) }}</span>
-                <span>平台佣金</span><span>{{ fmt(profit.result.value.calcDetail.commission, 2) }}</span>
-                <span>达人佣金</span><span>{{ fmt(profit.result.value.calcDetail.creatorFee, 2) }}</span>
-                <span>税</span><span>{{ fmt(profit.result.value.calcDetail.taxFee, 2) }}</span>
-                <span>SFP 服务费</span><span>{{ fmt(profit.result.value.calcDetail.sfpFee, 2) }}</span>
+                <span>广告费 <span class="text-gray-400">{{ fmtTrim(profit.result.value.profitParams?.adRate) }}%</span></span><span>{{ fmt(profit.result.value.calcDetail.adFee, 2) }}</span>
+                <span>货损 <span class="text-gray-400">{{ fmtTrim(profit.result.value.profitParams?.lossRate) }}%</span></span><span>{{ fmt(profit.result.value.calcDetail.lossFee, 2) }}</span>
+                <span>平台佣金 <span class="text-gray-400">{{ fmtTrim(profit.result.value.profitParams?.commissionRate) }}%</span></span><span>{{ fmt(profit.result.value.calcDetail.commission, 2) }}</span>
+                <span>达人佣金 <span class="text-gray-400">{{ fmtTrim(profit.result.value.profitParams?.creatorRate) }}%</span></span><span>{{ fmt(profit.result.value.calcDetail.creatorFee, 2) }}</span>
+                <span>税 <span class="text-gray-400">{{ fmtTrim(profit.result.value.profitParams?.taxRate) }}%</span></span><span>{{ fmt(profit.result.value.calcDetail.taxFee, 2) }}</span>
+                <span>SFP 服务费 <span class="text-gray-400">{{ fmtTrim(profit.result.value.profitParams?.sfpRate) }}%</span></span><span>{{ fmt(profit.result.value.calcDetail.sfpFee, 2) }}</span>
                 <span>每件扣费</span><span>{{ fmt(profit.result.value.calcDetail.perItemFee, 2) }}</span>
-                <span class="font-bold">毛利</span><span class="font-bold">{{ fmt(profit.result.value.calcDetail.grossProfit, 2) }} {{ siteCurrency }}</span>
+              </div>
+              <div class="profit-gross">
+                <span>毛利</span>
+                <span>{{ fmt(profit.result.value.calcDetail.grossProfit, 2) }} {{ siteCurrency }}</span>
               </div>
             </div>
           </div>
         </el-col>
         <el-col :span="24">
-          <el-form-item label="利润核算表" prop="profitFileUrl">
-            <UploadFile
-              v-model="formData.profitFileUrl"
-              :limit="1"
-              :file-type="['xls', 'xlsx']"
-              :is-show-tip="false"
-            />
-            <div class="w-full text-12px leading-18px text-gray-400">Excel 附件，选填；系统不解析，只存档</div>
+          <el-form-item label="利润核算表（选填）" prop="profitFileUrl">
+            <UploadFile v-model="formData.profitFileUrl" :limit="1" :file-type="['xls', 'xlsx']" :is-show-tip="false" />
+            <div class="w-full text-12px leading-18px text-gray-400">Excel 附件；系统不解析，只存档</div>
           </el-form-item>
         </el-col>
       </el-row>
@@ -326,6 +264,18 @@ const countryLabel = (code?: string) => getDictLabel(DICT_TYPE.JSC_COUNTRY, code
 const platformLabel = (code?: string) => getDictLabel(DICT_TYPE.JSC_PLATFORM, code) || code || '-'
 const fmt = (v?: number | null, digits = 2) =>
   v == null ? '-' : Number(v).toFixed(digits).replace(/\.?0+$/, (m) => (m.startsWith('.') ? '' : m))
+/** 比例：去尾零（10.00 → 10，9.50 → 9.5） */
+const fmtTrim = (v?: number | null) => (v == null ? '-' : String(Number(Number(v).toFixed(2))))
+
+/** 卡片下面那行灰字：按状态说清楚现在是什么情况、下一步做什么 */
+const profitHint = computed(() => {
+  const st = profit.state.value
+  if (st === 'auto') return '已按上面站点的参数算出，结果直接提交。'
+  if (st === 'overridden') return '你改了自动算出来的数，提交时按你改的算。'
+  if (st === 'manual') return '没配参数的站点要手填：填 Excel 算好的毛利率和回报率，附件照传。'
+  if (formData.value.shopId) return '填齐长宽高和两个价后自动算，不用点按钮。'
+  return '选了目标店铺、填齐长宽高和两个价，毛利率和回报率自动算；不选店铺就手填。'
+})
 
 /** 打开弹窗 */
 const open = () => {
@@ -380,9 +330,26 @@ const resetForm = () => {
 </script>
 
 <style lang="scss" scoped>
+// 标签在上方：所有 el-form-item 间距统一，输入框宽度全等
+.sel-form :deep(.el-form-item) {
+  margin-bottom: 14px;
+}
+.sel-form :deep(.el-form-item__label) {
+  padding-bottom: 4px !important;
+  line-height: 22px;
+  color: var(--el-text-color-regular);
+}
+// 卡片里的栅格不要左右内边距（卡片自己有 padding）
+.profit-card :deep(.el-col) {
+  padding-left: 0 !important;
+  padding-right: 0 !important;
+}
+.profit-card :deep(.el-col + .el-col) {
+  padding-left: 16px !important;
+}
 .profit-card {
-  margin: 0 0 18px;
-  padding: 12px 16px 4px;
+  margin: 4px 0 18px;
+  padding: 14px 16px 2px;
   border: 1px solid var(--el-border-color-lighter);
   border-radius: 6px;
   background: var(--el-fill-color-lighter);
@@ -391,14 +358,9 @@ const resetForm = () => {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-bottom: 8px;
 }
 .profit-title {
   font-weight: 600;
-}
-.profit-hint {
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
 }
 .profit-tag {
   font-size: 12px;
@@ -414,28 +376,60 @@ const resetForm = () => {
   color: var(--el-text-color-secondary);
   background: var(--el-fill-color);
 }
+.profit-tag-idle {
+  color: var(--el-text-color-placeholder);
+  background: var(--el-fill-color-lighter);
+}
 .profit-site {
-  margin: -4px 0 8px;
+  margin-left: auto;
   font-size: 12px;
   color: var(--el-text-color-regular);
+  white-space: nowrap;
+}
+.profit-hint {
+  margin: 4px 0 10px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--el-text-color-secondary);
 }
 .profit-detail {
-  margin: 4px 0 12px;
-  padding: 10px 12px;
+  margin: 2px 0 12px;
+  padding: 10px 14px;
   border-radius: 4px;
   background: var(--el-bg-color);
   font-size: 12px;
 }
 .profit-detail-title {
-  margin-bottom: 6px;
-  color: var(--el-text-color-secondary);
+  margin-bottom: 8px;
+  font-weight: 600;
+  color: var(--el-text-color-regular);
 }
+// 两列「标签 | 值」紧凑表，照设计图；奇数行浅底色
 .profit-detail-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 4px 16px;
-  > span:nth-child(odd) {
+  grid-template-columns: 1fr auto 1fr auto;
+  gap: 0 20px;
+  > span {
+    line-height: 26px;
+    white-space: nowrap;
+  }
+  > span:nth-child(4n + 1),
+  > span:nth-child(4n + 3) {
     color: var(--el-text-color-secondary);
   }
+  > span:nth-child(4n + 2),
+  > span:nth-child(4n + 4) {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+}
+.profit-gross {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 6px;
+  padding-top: 6px;
+  line-height: 26px;
+  font-weight: 600;
+  border-top: 1px solid var(--el-border-color-lighter);
 }
 </style>
