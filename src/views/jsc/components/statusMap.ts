@@ -118,6 +118,8 @@ export const JSC_STATUS_MAP = {
   needInspection: { true: ['', '是'], false: ['info', '否'], null: ['warning', '待确认'] },
   // 报关字段：未满 黄；满 绿
   customsField: { true: ['success', '已填齐'], false: ['warning', '未填齐'] },
+  // 商品资料完整度（2026-12-03 v1.1）：下采购单前必填的 6 项齐 = 绿；缺 = 黄（这些商品下采购单会被拦）
+  dataComplete: { true: ['success', '完整'], false: ['warning', '缺项'] },
   // 提单号的截单状态（第 19 批任务书 §3 开头）：没版本 灰；已提交 绿；待重新提交 黄
   si: {
     NONE: ['info', '未提交'],

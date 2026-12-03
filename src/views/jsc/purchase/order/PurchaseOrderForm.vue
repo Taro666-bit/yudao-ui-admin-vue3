@@ -186,19 +186,33 @@
             </el-form-item>
           </template>
         </el-table-column>
-        <el-table-column label="不含税单价" width="130">
+        <el-table-column label="不含税单价" width="150">
           <template #default="{ row, $index }">
             <el-input v-if="readonly" :model-value="formatPrice(row.price)" disabled />
             <el-form-item v-else :prop="`items.${$index}.price`" :rules="itemRules.price" label-width="0" class="!mb-0">
-              <el-input-number
-                v-model="row.price"
-                :min="0"
-                :precision="4"
-                :controls="false"
-                :disabled="isRowLocked(row)"
-                placeholder="请输入"
-                class="!w-1/1"
-              />
+              <div class="w-full">
+                <el-input-number
+                  v-model="row.price"
+                  :min="0"
+                  :precision="4"
+                  :controls="false"
+                  :disabled="isRowLocked(row)"
+                  placeholder="请输入"
+                  class="!w-1/1"
+                />
+                <!-- 这个 SKU 能供的供应商 + 参考价（2026-12-03 v1.1，04 表 15a）：只给采购看，不锁定 -->
+                <div v-if="row.productSuppliers?.length" class="mt-2px text-12px leading-16px text-gray-400">
+                  <div v-for="rel in row.productSuppliers" :key="rel.supplierId">
+                    <span :class="{ 'text-gray-700 font-bold': rel.supplierId === formData.supplierId }">
+                      {{ rel.supplierName }}
+                    </span>
+                    <span v-if="rel.isDefault">（默认）</span>
+                    ：
+                    <span v-if="rel.refPrice != null">{{ formatPrice(rel.refPrice) }}</span>
+                    <span v-else>未记价</span>
+                  </div>
+                </div>
+              </div>
             </el-form-item>
           </template>
         </el-table-column>
@@ -304,10 +318,11 @@ import { formatAmount, formatNumber, formatPrice } from '@/views/jsc/components/
 
 type FormType = 'create' | 'update' | 'view'
 
-/** 弹窗里的行：接口的行，编辑时 SKU、采购数还没填 */
+/** 弹窗里的行：接口的行，编辑时 SKU、采购数还没填；productSuppliers 只给页面显示参考价，不提交 */
 type OrderItem = Omit<JscPurchaseOrderItemVO, 'productId' | 'qty'> & {
   productId?: number
   qty?: number
+  productSuppliers?: ProductApi.JscProductSupplierVO[]
 }
 
 type OrderForm = Omit<JscPurchaseOrderVO, 'items' | 'projectId' | 'warehouseId'> & {
@@ -495,6 +510,7 @@ const onProductChange = async (row: OrderItem, record: JscArchiveVO | undefined)
     row.productName = undefined
     row.unitVolume = null
     row.grossWeight = null
+    row.productSuppliers = undefined
     return
   }
   const product = await ProductApi.getProduct(record.id)
@@ -502,9 +518,18 @@ const onProductChange = async (row: OrderItem, record: JscArchiveVO | undefined)
   row.productName = product.name
   row.unitVolume = product.unitVolume ?? null
   row.grossWeight = product.grossWeight ?? null
+  // 这个 SKU 能供的供应商（子表，按录入顺序）：显示在单价下面给采购看；不锁定、不校验
+  row.productSuppliers = product.suppliers || []
   if (!row.settleMethod) row.settleMethod = settleDefault()
   if (formType.value === 'create' && !formData.value.supplierId && product.supplierId) {
     await loadSupplier(product.supplierId, true)
+  }
+  // 单价空着 → 带出单头供应商那家的参考价（没有就取默认那家；都没有不带），采购可改
+  if (row.price == null && row.productSuppliers.length) {
+    const hit =
+      row.productSuppliers.find((rel) => rel.supplierId === formData.value.supplierId) ||
+      row.productSuppliers.find((rel) => rel.isDefault)
+    if (hit?.refPrice != null) row.price = hit.refPrice
   }
 }
 

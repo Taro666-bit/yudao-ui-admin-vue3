@@ -50,8 +50,14 @@
         <el-table-column label="净重" width="90" align="right">
           <template #default="{ row }">{{ row.nw == null ? '-' : formatNumber(row.nw) }}</template>
         </el-table-column>
-        <el-table-column label="体积" width="90" align="right">
-          <template #default="{ row }">{{ row.volume == null ? '-' : formatNumber(row.volume) }}</template>
+        <el-table-column label="体积" width="100" align="right">
+          <!-- 商品没填外箱尺寸 → 按单件体积估算，标黄（2026-12-03 v1.1） -->
+          <template #default="{ row }">
+            <el-tooltip v-if="row.volumeEstimated" content="没填外箱尺寸，体积是按单件体积估的" placement="top">
+              <span class="text-orange-500">{{ row.volume == null ? '-' : `${formatNumber(row.volume)}≈` }}</span>
+            </el-tooltip>
+            <span v-else>{{ row.volume == null ? '-' : formatNumber(row.volume) }}</span>
+          </template>
         </el-table-column>
       </el-table>
       <div v-if="preview" class="mt-8px text-13px text-gray-500">
@@ -59,6 +65,7 @@
         毛重 {{ preview.totals.gw == null ? '-' : formatNumber(preview.totals.gw) }} kg ·
         净重 {{ preview.totals.nw == null ? '-' : formatNumber(preview.totals.nw) }} kg ·
         体积 {{ preview.totals.volume == null ? '-' : formatNumber(preview.totals.volume) }} m³
+        <span v-if="estimatedCount" class="text-orange-500">（{{ estimatedCount }} 行体积是估算的，≈ 标出；去商品页补外箱尺寸才是准确值）</span>
       </div>
 
       <!-- 船司信息：从船讯带出，都可改；唛头手填 -->
@@ -178,6 +185,8 @@ const vesselId = ref<number>()
 const blNo = ref('')
 const editable = ref(true)
 const preview = ref<JscSiPreviewVO>()
+/** 体积是估算的行数（商品没填外箱尺寸；2026-12-03 v1.1） */
+const estimatedCount = computed(() => (preview.value?.items ?? []).filter((i) => i.volumeEstimated).length)
 const header = ref<JscSiHeaderVO>(emptyHeader())
 const versions = ref<JscSiVersionVO[]>([])
 

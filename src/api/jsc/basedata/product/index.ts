@@ -8,6 +8,22 @@ export interface JscProductCertVO {
   certName: string // 认证名称，如沙特 SABER、墨西哥 NOM
 }
 
+/**
+ * 商品供货关系（04 表 15a jsc_product_supplier，2026-12-03 v1.1）：一个 SKU 多家供应商。
+ * 默认供应商 = isDefault 的那一家（一个商品最多一条，后端保证）；全没标时 supplierId 为空。
+ * 子表整体替换：前端把整张子表传上来，后端删旧插新。
+ */
+export interface JscProductSupplierVO {
+  id?: number
+  supplierId: number // 供应商
+  supplierName?: string // 显示用，后端带出
+  refPrice?: number | null // 参考不含税单价（采购线下询价记的；下单时带出来给采购看，不校验不锁定）
+  taxPercent?: number | null // 这家供这个品的税点；空了下单时用供应商档案的
+  paymentDays?: number | null // 这家供这个品的账期；空了下单时用供应商档案的
+  isDefault: boolean // 是否默认
+  lastPurchaseTime?: string | null // 最近一次下采购单的时间（采购单保存成功时回写，只读）
+}
+
 /** 商品档案 = 正式商品 = 选品池（04 表 14 jsc_product） */
 export interface JscProductVO {
   id?: number
@@ -22,7 +38,19 @@ export interface JscProductVO {
   netWeight?: number | null // 单件净重（千克）
   grossWeight?: number | null // 单件毛重（千克）
   packQty?: number // 每箱装数（默认 1）
-  supplierId?: number | null // 默认供应商（可选）
+  /** 有无外包装（2026-12-03 v1.1）：null 视为有；有外箱尺寸时装柜按「箱数 × 外箱体积」算 */
+  hasOuterPack?: boolean | null
+  /** 外箱长（厘米） */
+  boxLength?: number | null
+  /** 外箱宽（厘米） */
+  boxWidth?: number | null
+  /** 外箱高（厘米） */
+  boxHeight?: number | null
+  /** 外箱毛重（千克）；填了装柜按「箱数 × 外箱毛重」算重量 */
+  boxGrossWeight?: number | null
+  /** 外箱尺寸是否齐全（后端判：hasOuterPack ≠ false 且长宽高都 > 0；装柜估算提示用） */
+  boxSizeComplete?: boolean
+  supplierId?: number | null // 默认供应商 = 供货子表 suppliers 里 isDefault 的那一家（派生列，2026-12-03 v1.1）
   supplierName?: string // 列表显示用，后端带出
   hsCode?: string | null // 选自 HS 编码档案
   declElements?: string // 申报要素（带出，可改）
@@ -33,8 +61,9 @@ export interface JscProductVO {
   englishName?: string // 英文品名
   convertFactor?: number | null // 换算系数（可选；填了必须 > 0，第 16 批 #3）
   selectionId?: number | null // 来源选品记录；导入的老商品为空
-  sourceType?: string // SELECTION 选品通过 / IMPORT 导入
+  sourceType?: string // SELECTION 选品通过 / IMPORT 导入 / MANUAL 手工新建
   certs?: JscProductCertVO[] // 认证要求子表（详情返回）
+  suppliers?: JscProductSupplierVO[] // 供货供应商子表（详情、list-simple 都返回；2026-12-03 v1.1）
   /** 报关字段已填几项 / 共几项（数字卡、列表列用；共几项由后端定，前端不数） */
   customsFieldFilled?: number
   customsFieldTotal?: number
@@ -42,6 +71,10 @@ export interface JscProductVO {
   customsFieldComplete?: boolean
   /** 缺 HS 编码 / 是否商检 → 行标黄“报关字段不全”；数字卡“报关字段没补齐 N 个”只数这一种。由后端判定 */
   customsFieldMissing?: boolean
+  /** 资料完整度（2026-12-03 v1.1）：下采购单前必填的 6 项齐了才是 true；false 的商品下采购单会被拦。由后端判定 */
+  dataComplete?: boolean
+  /** 资料完整度缺的项的中文名，齐了为空列表（悬停显示） */
+  dataMissingItems?: string[]
   updateTime?: Date
 }
 
@@ -77,7 +110,12 @@ export const getSimpleProductList = (params?: Record<string, any>): Promise<JscP
   return request.get({ url: '/jsc/product/list-simple', params })
 }
 
-// 编辑商品（运营改全部字段；本期不新建）
+// 新建商品（2026-12-03 v1.1：运营主管、采购、总经理、超管可以直接建；SKU 系统生成，来源 MANUAL）
+export const createProduct = (data: Partial<JscProductVO>) => {
+  return request.post<number>({ url: '/jsc/product/create', data })
+}
+
+// 编辑商品（运营改全部字段）
 export const updateProduct = (data: JscProductVO) => {
   return request.put({ url: '/jsc/product/update', data })
 }

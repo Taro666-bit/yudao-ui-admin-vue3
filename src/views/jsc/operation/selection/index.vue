@@ -157,12 +157,12 @@
           >
             审批
           </el-button>
-          <!-- 【查看商品】→ 商品页该条 -->
+          <!-- 【查看商品】→ 页内弹窗（商品编辑弹窗，按权限决定能改哪些；不跳路由、左侧菜单不动，2026-12-03 v1.1） -->
           <el-button
             v-if="row.status === 'APPROVED' && row.productId"
             link
             type="primary"
-            @click="goProduct(row.productId)"
+            @click="openProduct(row.productId)"
             v-hasPermi="['jsc:product:query']"
           >
             查看商品
@@ -189,10 +189,12 @@
   <SelectionForm ref="formRef" @success="refresh" />
   <!-- 查看 / 主管审批 / 采购审批弹窗 -->
   <SelectionDetail ref="detailRef" @success="refresh" />
+  <!-- 查看商品弹窗（商品编辑弹窗，按权限决定能改哪些；页内弹、不跳路由） -->
+  <ProductForm ref="productFormRef" />
 </template>
 
 <script setup lang="ts">
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute } from 'vue-router'
 import { dateFormatter } from '@/utils/formatTime'
 import * as UserApi from '@/api/system/user'
 import * as SelectionApi from '@/api/jsc/operation/selection'
@@ -200,6 +202,7 @@ import { JSC_PAGE_SIZE } from '@/api/jsc/common/constants'
 import { hasPermission } from '@/directives/permission/hasPermi'
 import SelectionForm from './SelectionForm.vue'
 import SelectionDetail from './SelectionDetail.vue'
+import ProductForm from '../product/ProductForm.vue'
 import ArchiveSelect from '@/views/jsc/components/ArchiveSelect.vue'
 import JscNumberCard from '@/views/jsc/components/JscNumberCard.vue'
 import JscStatusTag from '@/views/jsc/components/JscStatusTag.vue'
@@ -212,7 +215,6 @@ import { formatAmount, formatNumber, formatPercent } from '@/views/jsc/component
 defineOptions({ name: 'JscOperationSelection' })
 
 const route = useRoute()
-const router = useRouter()
 
 /** 有审批权的人默认看“待我审批”，只有提交权的人默认看“我提交的”（03） */
 const tab = ref<SelectionApi.JscSelectionTab>(
@@ -296,19 +298,20 @@ const resetQuery = () => {
 
 const formRef = ref<InstanceType<typeof SelectionForm>>()
 const detailRef = ref<InstanceType<typeof SelectionDetail>>()
+const productFormRef = ref<InstanceType<typeof ProductForm>>()
 const openDetail = (id: number, mode: 'view' | 'leader' | 'purchaser') => {
   detailRef.value?.open(id, mode)
 }
 
-/** 【查看商品】→ 商品页该条（商品页带 ?id= 会直接打开编辑弹窗） */
-const goProduct = (productId: number) => {
-  router.push({ path: '/jsc/operation/product', query: { id: String(productId) } })
+/** 【查看商品】→ 页内弹窗（商品编辑弹窗），不跳路由、左侧菜单不动 */
+const openProduct = (productId: number) => {
+  productFormRef.value?.open(productId)
 }
 
 onMounted(async () => {
   refresh()
   userList.value = await UserApi.getSimpleUserList()
-  // 带 ?id=<选品id> 进来（商品页【查看选品记录】）：直接打开这条的【查看】弹窗
+  // 带 ?id=<选品id> 进来（深链：外部链接直达某条选品）：直接打开这条的【查看】弹窗
   const id = Number(route.query.id)
   if (id) {
     openDetail(id, 'view')

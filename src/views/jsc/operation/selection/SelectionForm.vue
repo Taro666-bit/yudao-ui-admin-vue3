@@ -26,7 +26,7 @@
           </el-form-item>
         </el-col>
         <el-col :span="8">
-          <el-form-item label="长（厘米）" prop="length">
+          <el-form-item label="单件长（厘米）" prop="length">
             <el-input-number
               v-model="formData.length"
               :min="0.01"
@@ -38,7 +38,7 @@
           </el-form-item>
         </el-col>
         <el-col :span="8">
-          <el-form-item label="宽（厘米）" prop="width">
+          <el-form-item label="单件宽（厘米）" prop="width">
             <el-input-number
               v-model="formData.width"
               :min="0.01"
@@ -50,7 +50,7 @@
           </el-form-item>
         </el-col>
         <el-col :span="8">
-          <el-form-item label="高（厘米）" prop="height">
+          <el-form-item label="单件高（厘米）" prop="height">
             <el-input-number
               v-model="formData.height"
               :min="0.01"
@@ -59,6 +59,12 @@
               placeholder="请输入"
               class="!w-1/1"
             />
+          </el-form-item>
+        </el-col>
+        <!-- 外箱尺寸（2026-12-03 v1.1）：非必填，知道就填；采购审批通过带到商品，装柜有外箱按箱算体积 -->
+        <el-col :span="24">
+          <el-form-item label="外箱尺寸" class="!mb-0">
+            <OuterPackFields :model="formData" :span="6" :show-hint="false" />
           </el-form-item>
         </el-col>
         <el-col :span="12">
@@ -133,6 +139,7 @@
 
 <script setup lang="ts">
 import * as SelectionApi from '@/api/jsc/operation/selection'
+import OuterPackFields from '@/views/jsc/components/OuterPackFields.vue'
 import ArchiveSelect from '@/views/jsc/components/ArchiveSelect.vue'
 import { useDirtyClose } from '@/views/jsc/components/useDirtyClose'
 
@@ -153,6 +160,11 @@ type SelectionForm = {
   length?: number
   width?: number
   height?: number
+  hasOuterPack?: boolean
+  boxLength?: number
+  boxWidth?: number
+  boxHeight?: number
+  boxGrossWeight?: number
   refPurchasePrice?: number
   estSalePrice?: number
   grossMargin?: number
@@ -167,6 +179,11 @@ const defaultFormData = (): SelectionForm => ({
   length: undefined,
   width: undefined,
   height: undefined,
+  hasOuterPack: undefined,
+  boxLength: undefined,
+  boxWidth: undefined,
+  boxHeight: undefined,
+  boxGrossWeight: undefined,
   refPurchasePrice: undefined,
   estSalePrice: undefined,
   grossMargin: undefined,
@@ -182,7 +199,7 @@ const formRules = reactive({
   categoryId: [{ required: true, message: '分类不能为空', trigger: 'change' }],
   length: [{ required: true, message: '长不能为空', trigger: 'change' }],
   width: [{ required: true, message: '宽不能为空', trigger: 'change' }],
-  height: [{ required: true, message: '高不能为空', trigger: 'change' }]
+  height: [{ required: true, message: '单件高不能为空', trigger: 'change' }]
 })
 
 /** 打开弹窗 */
@@ -205,6 +222,12 @@ const submitForm = async () => {
       length: formData.value.length!,
       width: formData.value.width!,
       height: formData.value.height!,
+      // 外箱：开关没动过（undefined）不传；填了数就传
+      hasOuterPack: formData.value.hasOuterPack ?? undefined,
+      boxLength: formData.value.hasOuterPack === false ? undefined : (formData.value.boxLength ?? undefined),
+      boxWidth: formData.value.hasOuterPack === false ? undefined : (formData.value.boxWidth ?? undefined),
+      boxHeight: formData.value.hasOuterPack === false ? undefined : (formData.value.boxHeight ?? undefined),
+      boxGrossWeight: formData.value.hasOuterPack === false ? undefined : (formData.value.boxGrossWeight ?? undefined),
       refPurchasePrice: formData.value.refPurchasePrice ?? undefined,
       estSalePrice: formData.value.estSalePrice ?? undefined,
       grossMargin: formData.value.grossMargin ?? undefined,

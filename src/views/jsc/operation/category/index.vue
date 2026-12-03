@@ -245,9 +245,9 @@ const getProductList = async () => {
   }
 }
 
-/** 跳转：商品页该条（商品页按 ?id= 打开编辑弹窗） */
+/** 跳转：商品页该条（商品页按 ?id= 打开编辑弹窗）。路由 2026-12-03 v1.1 挪到「商品」分组下，组件文件没挪 */
 const goProduct = (row: ProductApi.JscProductVO) => {
-  router.push({ path: '/jsc/operation/product', query: { id: String(row.id) } })
+  router.push({ path: '/jsc/product/index', query: { id: String(row.id) } })
 }
 
 onMounted(loadTree)

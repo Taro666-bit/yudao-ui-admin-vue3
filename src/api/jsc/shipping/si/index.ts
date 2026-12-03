@@ -25,6 +25,8 @@ export interface JscSiItemVO {
   gw?: number | null
   nw?: number | null
   volume?: number | null
+  /** 体积是不是估算的（2026-12-03 v1.1：商品没填外箱尺寸，按单件体积 × 件数估的） */
+  volumeEstimated?: boolean | null
   confirmed: boolean
 }
 

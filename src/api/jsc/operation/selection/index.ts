@@ -12,6 +12,12 @@ export interface JscSelectionVO {
   length: number // 长（厘米）
   width: number
   height: number
+  /** 外箱尺寸（2026-12-03 v1.1，非必填；审批通过带到商品） */
+  hasOuterPack?: boolean | null
+  boxLength?: number | null
+  boxWidth?: number | null
+  boxHeight?: number | null
+  boxGrossWeight?: number | null
   refPurchasePrice?: number | null // 参考采购价（选填）
   estSalePrice?: number | null // 预计售价（选填）
   grossMargin?: number | null // 毛利率（百分数数值，选填）
@@ -57,7 +63,7 @@ export const getSelectionCount = (): Promise<{ waitApprove: number }> => {
   return request.get({ url: '/jsc/selection/count' })
 }
 
-// 提交选品（前 6 项必填，长宽高 > 0）
+// 提交选品（前 6 项必填，长宽高 > 0；外箱尺寸非必填，知道就填）
 export const submitSelection = (data: {
   projectId: number
   name: string
@@ -70,6 +76,11 @@ export const submitSelection = (data: {
   grossMargin?: number
   roi?: number
   profitFileUrl?: string
+  hasOuterPack?: boolean
+  boxLength?: number
+  boxWidth?: number
+  boxHeight?: number
+  boxGrossWeight?: number
 }): Promise<number> => {
   return request.post({ url: '/jsc/selection/submit', data })
 }
@@ -84,13 +95,18 @@ export const rejectSelectionByLeader = (data: { id: number; reason: string }) =>
   return request.put({ url: '/jsc/selection/reject-leader', data })
 }
 
-// 采购审批：通过（hsCode、needInspection 必填；supplierId 选填；addToHsArchive 默认 false）
+// 采购审批：通过（hsCode、needInspection 必填；supplierId 选填；addToHsArchive 默认 false；外箱尺寸选填，传了覆盖提交值）
 export const approveSelectionByPurchaser = (data: {
   id: number
   hsCode: string
   needInspection: boolean
   supplierId?: number
   addToHsArchive?: boolean
+  hasOuterPack?: boolean
+  boxLength?: number
+  boxWidth?: number
+  boxHeight?: number
+  boxGrossWeight?: number
 }): Promise<number> => {
   return request.put({ url: '/jsc/selection/approve-purchaser', data })
 }

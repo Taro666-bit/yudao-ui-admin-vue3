@@ -14,7 +14,13 @@
         <template #default="{ row }">{{ row.unitGrossWeight == null ? '未填' : formatNumber(row.unitGrossWeight) }}</template>
       </el-table-column>
       <el-table-column label="体积合计" width="110" align="right">
-        <template #default="{ row }">{{ row.volumeTotal == null ? '-' : formatNumber(row.volumeTotal) }}</template>
+        <!-- 商品没填外箱尺寸 → 按单件体积估算，标黄；货代报价靠这个数（2026-12-03 v1.1） -->
+        <template #default="{ row }">
+          <el-tooltip v-if="row.volumeEstimated" content="没填外箱尺寸，体积是按单件体积估的" placement="top">
+            <span class="text-orange-500">{{ row.volumeTotal == null ? '-' : `${formatNumber(row.volumeTotal)}≈` }}</span>
+          </el-tooltip>
+          <span v-else>{{ row.volumeTotal == null ? '-' : formatNumber(row.volumeTotal) }}</span>
+        </template>
       </el-table-column>
       <el-table-column label="重量合计" width="110" align="right">
         <template #default="{ row }">{{ row.weightTotal == null ? '-' : formatNumber(row.weightTotal) }}</template>
@@ -25,6 +31,7 @@
     </el-table>
     <div class="mt-12px text-13px">
       合计：体积 <b>{{ formatNumber(group?.volumeTotal) }}</b> m³，重量 <b>{{ formatNumber(group?.weightTotal) }}</b> kg
+      <span v-if="estimatedCount" class="text-orange-500">（{{ estimatedCount }} 行体积是估算的，≈ 标出；复制出去的文本里体积后面带 ≈）</span>
     </div>
     <template #footer>
       <el-button @click="dialogVisible = false">关 闭</el-button>
@@ -51,6 +58,8 @@ const dialogVisible = ref(false)
 const group = ref<JscWaitingCargoGroupVO>()
 const warehouseName = ref('')
 const merged = ref<CargoListRow[]>([])
+/** 体积是估算的行数（商品没填外箱尺寸；2026-12-03 v1.1） */
+const estimatedCount = computed(() => merged.value.filter((r) => r.volumeEstimated).length)
 /** 刚复制成功（按钮上短暂显示“已复制”） */
 const copied = ref(false)
 

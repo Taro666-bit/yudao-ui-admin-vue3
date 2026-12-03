@@ -19,9 +19,18 @@
         <el-descriptions-item label="品名" :span="2">{{ detail?.name || '-' }}</el-descriptions-item>
         <el-descriptions-item label="项目">{{ detail?.projectName || '-' }}</el-descriptions-item>
         <el-descriptions-item label="分类">{{ detail?.categoryName || '-' }}</el-descriptions-item>
-        <el-descriptions-item label="长×宽×高（厘米）" :span="2">
+        <el-descriptions-item label="单件长×宽×高（厘米）" :span="2">
           {{ formatNumber(detail?.length, 2) }} × {{ formatNumber(detail?.width, 2) }} ×
           {{ formatNumber(detail?.height, 2) }}
+        </el-descriptions-item>
+        <!-- 外箱尺寸（2026-12-03 v1.1）：审批通过带到商品；没填 → 装柜体积按单件尺寸估算 -->
+        <el-descriptions-item label="外箱尺寸" :span="2">
+          <template v-if="detail?.hasOuterPack === false">无外包装（装柜体积按单件尺寸估算）</template>
+          <template v-else-if="detail?.boxLength != null && detail?.boxWidth != null && detail?.boxHeight != null">
+            {{ formatNumber(detail?.boxLength, 2) }} × {{ formatNumber(detail?.boxWidth, 2) }} × {{ formatNumber(detail?.boxHeight, 2) }}（厘米）
+            <span v-if="detail?.boxGrossWeight != null" class="ml-8px text-gray-500">毛重 {{ formatNumber(detail?.boxGrossWeight, 4) }} kg</span>
+          </template>
+          <span v-else class="text-orange-500">未填（装柜体积按单件尺寸估算，审批通过后去商品页补）</span>
         </el-descriptions-item>
         <el-descriptions-item label="参考采购价">
           {{ formatAmount(detail?.refPurchasePrice) || '-' }}
@@ -105,6 +114,12 @@
                 <div class="w-full text-12px leading-18px text-gray-400">选 HS 编码后按监管条件带出，可改</div>
               </el-form-item>
             </el-col>
+            <!-- 外箱尺寸（2026-12-03 v1.1）：运营提交时填了就带出来，采购可以改；审批通过一起带到商品 -->
+            <el-col :span="24">
+              <el-form-item label="外箱尺寸" class="!mb-0">
+                <OuterPackFields :model="formData" :span="6" />
+              </el-form-item>
+            </el-col>
           </el-row>
         </template>
 
@@ -154,6 +169,7 @@ import type { JscHsCodeVO } from '@/api/jsc/basedata/hs-code'
 import ArchiveSelect from '@/views/jsc/components/ArchiveSelect.vue'
 import JscHsCodeSelect from '@/views/jsc/components/JscHsCodeSelect.vue'
 import JscStatusTag from '@/views/jsc/components/JscStatusTag.vue'
+import OuterPackFields from '@/views/jsc/components/OuterPackFields.vue'
 import { useDirtyClose } from '@/views/jsc/components/useDirtyClose'
 import { formatAmount, formatNumber, formatPercent } from '@/views/jsc/components/format'
 
@@ -184,6 +200,11 @@ const defaultFormData = () => ({
   hsCode: undefined as string | undefined,
   needInspection: undefined as boolean | undefined,
   addToHsArchive: false,
+  hasOuterPack: undefined as boolean | undefined,
+  boxLength: undefined as number | undefined,
+  boxWidth: undefined as number | undefined,
+  boxHeight: undefined as number | undefined,
+  boxGrossWeight: undefined as number | undefined,
   conclusion: undefined as 'approve' | 'reject' | undefined,
   reason: ''
 })
@@ -240,6 +261,15 @@ const open = async (id: number, openMode: DetailMode) => {
   formLoading.value = true
   try {
     detail.value = await SelectionApi.getSelection(id)
+    // 采购审批：外箱尺寸带出运营提交时填的值（采购可以改；没填的保持空，非必填）
+    if (openMode === 'purchaser' && detail.value) {
+      const d = detail.value
+      formData.value.hasOuterPack = d.hasOuterPack ?? undefined
+      formData.value.boxLength = d.boxLength ?? undefined
+      formData.value.boxWidth = d.boxWidth ?? undefined
+      formData.value.boxHeight = d.boxHeight ?? undefined
+      formData.value.boxGrossWeight = d.boxGrossWeight ?? undefined
+    }
     closeGuard.reset()
   } finally {
     formLoading.value = false
@@ -266,12 +296,20 @@ const submitForm = async () => {
       await SelectionApi.approveSelectionByLeader({ id })
       message.success('已通过')
     } else {
+      const f = formData.value
+      const noPack = f.hasOuterPack === false
       await SelectionApi.approveSelectionByPurchaser({
         id,
-        hsCode: formData.value.hsCode!,
-        needInspection: formData.value.needInspection!,
-        supplierId: formData.value.supplierId ?? undefined,
-        addToHsArchive: isNewHs.value && formData.value.addToHsArchive
+        hsCode: f.hsCode!,
+        needInspection: f.needInspection!,
+        supplierId: f.supplierId ?? undefined,
+        addToHsArchive: isNewHs.value && f.addToHsArchive,
+        // 外箱：没动过就不传（后端不动）；选了“无外包装”尺寸不传
+        hasOuterPack: f.hasOuterPack,
+        boxLength: noPack ? undefined : f.boxLength,
+        boxWidth: noPack ? undefined : f.boxWidth,
+        boxHeight: noPack ? undefined : f.boxHeight,
+        boxGrossWeight: noPack ? undefined : f.boxGrossWeight
       })
       message.success('已通过')
     }

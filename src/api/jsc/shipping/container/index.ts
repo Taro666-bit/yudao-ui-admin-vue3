@@ -40,10 +40,24 @@ export interface JscLoadCalcVO {
   weightPercent: number
   /** 毛重为空的行数 */
   missingGrossCount: number
+  /** 体积是估算的行数（2026-12-03 v1.1：商品没填外箱尺寸，按单件体积 × 件数估的） */
+  estimatedVolumeCount?: number
+}
+
+/** 商品包装参数（装柜弹窗按外箱实时算行体积 / 重量用，2026-12-03 v1.1；公式同后端 JscProductService.rowVolume / rowWeight） */
+export interface JscPackParams {
+  packQty?: number | null
+  hasOuterPack?: boolean | null
+  boxLength?: number | null
+  boxWidth?: number | null
+  boxHeight?: number | null
+  boxGrossWeight?: number | null
+  unitVolume?: number | null
+  unitGrossWeight?: number | null
 }
 
 /** 装柜明细行（§3.3.4 JscLoadItemRespVO） */
-export interface JscLoadItemVO {
+export interface JscLoadItemVO extends JscPackParams {
   id: number
   containerId: number
   poItemId: number
@@ -75,10 +89,8 @@ export interface JscLoadItemVO {
   /** = shippedQty − loadedQty − bulkQty，整行，不是本柜 */
   waitLoadQty: number
   bulkQty: number
-  unitVolume?: number | null
-  unitGrossWeight?: number | null
-  rowVolume?: number | null
-  rowWeight?: number | null
+  /** 这一行体积是不是估算的（商品没填外箱尺寸） */
+  rowVolumeEstimated?: boolean | null
   readyDate?: string | null
   /** 第 5 步给真值：商品 need_inspection=1 且 settle_method=NORMAL */
   needInspection: boolean
@@ -141,6 +153,7 @@ export interface JscSaveLoadRespVO {
   planQtyChanged: { loadItemId: number; poItemId: number; oldPlanQty: number; newPlanQty: number }[]
   missingFields: JscMissingFieldVO[]
   missingGrossCount: number
+  estimatedVolumeCount?: number
 }
 
 /** 超容量错误（LOAD_OVER_CAPACITY 的 data） */
@@ -152,7 +165,7 @@ export interface JscOverCapacityVO {
 }
 
 /** 待装柜货物（§3.3.3；按仓分组，不分页） */
-export interface JscWaitingCargoRowVO {
+export interface JscWaitingCargoRowVO extends JscPackParams {
   id: number
   purchaseOrderNo: string
   supplierId: number
@@ -165,10 +178,10 @@ export interface JscWaitingCargoRowVO {
   productSku?: string | null
   productName?: string | null
   waitLoadQty: number
-  unitVolume?: number | null
-  unitGrossWeight?: number | null
   volumeTotal?: number | null
   weightTotal?: number | null
+  /** 这一行体积是不是估算的（商品没填外箱尺寸） */
+  volumeEstimated?: boolean | null
   demandMonth?: string | null
   readyDate?: string | null
 }

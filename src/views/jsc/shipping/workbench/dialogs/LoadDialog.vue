@@ -78,11 +78,17 @@
           <div v-if="isOver(row)" class="text-12px leading-16px text-red-500">超过待装柜数 {{ formatNumber(limitOf(row)) }}</div>
         </template>
       </el-table-column>
-      <el-table-column label="行体积" width="90" align="right">
-        <template #default="{ row }">{{ formatNumber(rowVolume(row)) }}</template>
+      <el-table-column label="行体积" width="100" align="right">
+        <!-- 商品没填外箱尺寸 → 按单件体积估算，标黄提示去商品页补（2026-12-03 v1.1） -->
+        <template #default="{ row }">
+          <el-tooltip v-if="rowVolume(row).estimated" content="没填外箱尺寸，体积是按单件体积估的；去商品页补外箱尺寸才是准确值" placement="top">
+            <span class="text-orange-500">{{ formatNumber(rowVolume(row).value) }}≈</span>
+          </el-tooltip>
+          <span v-else>{{ formatNumber(rowVolume(row).value) }}</span>
+        </template>
       </el-table-column>
       <el-table-column label="行重量" width="90" align="right">
-        <template #default="{ row }">{{ row.unitGrossWeight == null ? '未填' : formatNumber(rowWeight(row)) }}</template>
+        <template #default="{ row }">{{ rowWeight(row).missing ? '未填' : formatNumber(rowWeight(row).value) }}</template>
       </el-table-column>
       <el-table-column label="操作" width="110" align="center" fixed="right">
         <template #default="{ row }">
@@ -125,6 +131,9 @@
       <span v-if="calc?.missingGrossCount" class="text-12px text-gray-400">
         有 {{ calc.missingGrossCount }} 行没填毛重，未校验重量
       </span>
+      <span v-if="calc?.estimatedVolumeCount" class="text-12px text-orange-500">
+        有 {{ calc.estimatedVolumeCount }} 行商品没填外箱尺寸，体积是估算的（去商品页补外箱尺寸才是准确值）
+      </span>
     </div>
 
     <template #footer>
@@ -166,10 +175,12 @@ import type {
   JscContainerDetailVO,
   JscLoadCalcVO,
   JscLoadItemVO,
+  JscPackParams,
   JscWaitingCargoRowVO
 } from '@/api/jsc/shipping/container'
 import { JscSettleMethodEnum } from '@/api/jsc/purchase/order'
 import { formatNumber, formatPercent } from '@/views/jsc/components/format'
+import { rowVolume as calcVolume, rowWeight as calcWeight } from '@/views/jsc/components/loadCalc'
 import { useDirtyClose } from '@/views/jsc/components/useDirtyClose'
 
 /**
@@ -182,8 +193,8 @@ defineOptions({ name: 'JscLoadDialog' })
 const message = useMessage()
 const emit = defineEmits<{ success: [] }>()
 
-/** 弹窗里的一行 = 候选行 / 已装行 + 可改的 planQty */
-type LoadRow = {
+/** 弹窗里的一行 = 候选行 / 已装行 + 可改的 planQty；包装参数来自 JscPackParams（按外箱实时算行体积 / 重量） */
+type LoadRow = JscPackParams & {
   loadItemId?: number
   poItemId: number
   purchaseOrderNo: string
@@ -197,8 +208,6 @@ type LoadRow = {
   shippedQty: number
   loadedQty: number
   bulkQty: number
-  unitVolume?: number | null
-  unitGrossWeight?: number | null
   readyDate?: string | null
   /** 整行待装柜数（不含本柜原本次装柜数） */
   waitLoadQty: number
@@ -240,9 +249,9 @@ const visibleRows = computed(() => {
 const limitOf = (row: LoadRow) => row.waitLoadQty + row.originPlanQty
 const isOver = (row: LoadRow) => (row.planQty ?? 0) > limitOf(row)
 const hasOver = computed(() => rows.value.some(isOver))
-const rowVolume = (row: LoadRow) => ((row.planQty ?? 0) * (row.unitVolume ?? 0))
-const rowWeight = (row: LoadRow) =>
-  row.unitGrossWeight == null ? null : (row.planQty ?? 0) * row.unitGrossWeight
+/** 行体积 / 行重量：公式同后端（外箱优先，没外箱按单件估），见 loadCalc.ts */
+const rowVolume = (row: LoadRow) => calcVolume(row, row.planQty ?? 0)
+const rowWeight = (row: LoadRow) => calcWeight(row, row.planQty ?? 0)
 
 const overTitle = computed(() => {
   if (!calc.value) return ''
@@ -278,6 +287,12 @@ const open = (payload: { container: JscContainerDetailVO; waiting: JscWaitingCar
       bulkQty,
       unitVolume: w.unitVolume,
       unitGrossWeight: w.unitGrossWeight,
+      packQty: w.packQty,
+      hasOuterPack: w.hasOuterPack,
+      boxLength: w.boxLength,
+      boxWidth: w.boxWidth,
+      boxHeight: w.boxHeight,
+      boxGrossWeight: w.boxGrossWeight,
       readyDate: hit?.readyDate ?? w.readyDate ?? null,
       waitLoadQty: w.waitLoadQty,
       originPlanQty: hit?.planQty ?? 0,
@@ -314,22 +329,33 @@ const fromLoadItem = (i: JscLoadItemVO): LoadRow => ({
   bulkQty: i.bulkQty,
   unitVolume: i.unitVolume,
   unitGrossWeight: i.unitGrossWeight,
+  packQty: i.packQty,
+  hasOuterPack: i.hasOuterPack,
+  boxLength: i.boxLength,
+  boxWidth: i.boxWidth,
+  boxHeight: i.boxHeight,
+  boxGrossWeight: i.boxGrossWeight,
   readyDate: i.readyDate ?? null,
   waitLoadQty: i.waitLoadQty,
   originPlanQty: i.planQty,
   planQty: i.planQty
 })
 
-/** 实时算体积 / 重量：后端 load-calc 按“库里已保存的明细”算，看不到弹窗里没保存的改动，所以这里按行自己算（公式同 §3.5 ⑦） */
+/** 实时算体积 / 重量：后端 load-calc 按“库里已保存的明细”算，看不到弹窗里没保存的改动，所以这里按行自己算（公式同后端，见 loadCalc.ts） */
 const recalc = () => {
   if (!container.value) return
   const items = rows.value.filter((r) => (r.planQty ?? 0) > 0)
-  const volume = items.reduce((s, r) => s + rowVolume(r), 0)
+  let volume = 0
   let weight = 0
   let missing = 0
+  let estimated = 0
   items.forEach((r) => {
-    if (r.unitGrossWeight == null) missing++
-    else weight += rowWeight(r) ?? 0
+    const v = rowVolume(r)
+    volume += v.value
+    if (v.estimated) estimated++
+    const w = rowWeight(r)
+    if (w.missing) missing++
+    else weight += w.value
   })
   const limitV = container.value.capacityVolume ?? 0
   const limitW = container.value.weightLimit ?? 0
@@ -342,7 +368,8 @@ const recalc = () => {
     weightOver: limitW > 0 && weight > limitW,
     volumePercent: limitV > 0 ? Number(((volume / limitV) * 100).toFixed(1)) : 0,
     weightPercent: limitW > 0 ? Number(((weight / limitW) * 100).toFixed(1)) : 0,
-    missingGrossCount: missing
+    missingGrossCount: missing,
+    estimatedVolumeCount: estimated
   }
 }
 
@@ -438,6 +465,9 @@ const afterSave = (data: ContainerApi.JscSaveLoadRespVO) => {
   const lines: string[] = ['装柜已保存']
   if (data?.missingGrossCount) lines.push(`有 ${data.missingGrossCount} 行没填毛重，未校验重量`)
   message.success(lines.join('；'))
+  if (data?.estimatedVolumeCount) {
+    message.notifyWarning(`有 ${data.estimatedVolumeCount} 行商品没填外箱尺寸，体积是估算的；去商品页补外箱尺寸才是准确值`)
+  }
   if (data?.missingFields?.length) {
     message.notifyWarning(`以下字段空着：${data.missingFields.map((f) => `${f.sku} 缺${f.field}`).join('、')}`)
   }

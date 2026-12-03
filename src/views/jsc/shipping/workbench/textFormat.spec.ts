@@ -43,9 +43,28 @@ describe('mergeCargoBySku', () => {
     const merged = mergeCargoBySku([cargoRow({ weightTotal: null, unitGrossWeight: null })] as any)
     expect(merged[0].weightTotal).toBeNull()
   })
+  it('同 SKU 合并：任一行体积是估算的 → 合并后也是估算的', () => {
+    const merged = mergeCargoBySku([
+      cargoRow({ id: 1 }),
+      cargoRow({ id: 2, supplierId: 2, waitLoadQty: 50, volumeTotal: 5, weightTotal: 100, volumeEstimated: true })
+    ] as any)
+    expect(merged).toHaveLength(1)
+    expect(merged[0].volumeEstimated).toBe(true)
+    expect(merged[0].volumeTotal).toBe(15)
+    expect((mergeCargoBySku([cargoRow()]) as any)[0].volumeEstimated).toBe(false)
+  })
 })
 
 describe('formatCargoList', () => {
+  it('估算的体积后面带 ≈，末尾加一行说明', () => {
+    const text = formatCargoList(
+      'X仓',
+      [{ sku: 'SKU-A', name: '支架', waitLoadQty: 600, unitVolume: 0.5, unitGrossWeight: 3, volumeTotal: 300, weightTotal: 1800, volumeEstimated: true }],
+      { volumeTotal: 300, weightTotal: 1800 }
+    )
+    expect(text).toContain('300≈')
+    expect(text.split('\n').at(-1)).toBe('注：1 行体积带 ≈ 是按单件体积估的（商品没填外箱尺寸）')
+  })
   it('标题 + 表 + 合计总体积 / 总重量', () => {
     const text = formatCargoList(
       '墨西哥城海外仓',

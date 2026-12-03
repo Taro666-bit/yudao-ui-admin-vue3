@@ -54,6 +54,8 @@ export type CargoListRow = {
   unitGrossWeight: number | null
   volumeTotal: number | null
   weightTotal: number | null
+  /** 体积是估算的（商品没填外箱尺寸；2026-12-03 v1.1） */
+  volumeEstimated?: boolean
 }
 
 export const mergeCargoBySku = (rows: JscWaitingCargoGroupVO['rows']): CargoListRow[] => {
@@ -65,6 +67,7 @@ export const mergeCargoBySku = (rows: JscWaitingCargoGroupVO['rows']): CargoList
       hit.waitLoadQty += r.waitLoadQty || 0
       if (hit.volumeTotal != null || r.volumeTotal != null) hit.volumeTotal = (hit.volumeTotal ?? 0) + (r.volumeTotal ?? 0)
       if (hit.weightTotal != null || r.weightTotal != null) hit.weightTotal = (hit.weightTotal ?? 0) + (r.weightTotal ?? 0)
+      hit.volumeEstimated = hit.volumeEstimated || !!r.volumeEstimated
     } else {
       map.set(key, {
         sku: key,
@@ -73,14 +76,15 @@ export const mergeCargoBySku = (rows: JscWaitingCargoGroupVO['rows']): CargoList
         unitVolume: r.unitVolume ?? null,
         unitGrossWeight: r.unitGrossWeight ?? null,
         volumeTotal: r.volumeTotal ?? null,
-        weightTotal: r.weightTotal ?? null
+        weightTotal: r.weightTotal ?? null,
+        volumeEstimated: !!r.volumeEstimated
       })
     }
   })
   return [...map.values()]
 }
 
-/** 货物清单（询价用）：仓 → 一个 SKU 一行 → 合计总体积、总重量 */
+/** 货物清单（询价用）：仓 → 一个 SKU 一行 → 合计总体积、总重量；估算的体积后面带 ≈ */
 export const formatCargoList = (
   warehouseName: string,
   rows: CargoListRow[],
@@ -95,14 +99,16 @@ export const formatCargoList = (
       num(r.waitLoadQty),
       num(r.unitVolume),
       num(r.unitGrossWeight),
-      num(r.volumeTotal),
+      r.volumeEstimated ? `${num(r.volumeTotal)}≈` : num(r.volumeTotal),
       num(r.weightTotal)
     ])
   )
+  const estimated = rows.filter((r) => r.volumeEstimated).length
   return [
     `【货物清单】${warehouseName}`,
     body,
-    `合计：体积 ${num(totals.volumeTotal)} m³，重量 ${num(totals.weightTotal)} kg`
+    `合计：体积 ${num(totals.volumeTotal)} m³，重量 ${num(totals.weightTotal)} kg`,
+    ...(estimated ? [`注：${estimated} 行体积带 ≈ 是按单件体积估的（商品没填外箱尺寸）`] : [])
   ].join('\n')
 }
 

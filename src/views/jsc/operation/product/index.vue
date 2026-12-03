@@ -11,7 +11,7 @@
     />
   </ContentWrap>
 
-  <!-- ③ 筛选区：SKU/品名、分类、供应商、是否商检、报关字段是否齐全 -->
+  <!-- ③ 筛选区：SKU/品名、分类、供应商、是否商检、报关字段是否齐全、资料完整度 -->
   <ContentWrap>
     <el-form
       class="-mb-15px"
@@ -56,9 +56,19 @@
           <el-option label="不齐全" :value="false" />
         </el-select>
       </el-form-item>
+      <!-- 资料完整度筛选（2026-12-03 v1.1）：缺项的商品下采购单会被拦 -->
+      <el-form-item label="资料完整度" prop="dataComplete">
+        <el-select v-model="queryParams.dataComplete" placeholder="请选择" clearable class="!w-240px">
+          <el-option label="完整" :value="true" />
+          <el-option label="缺项" :value="false" />
+        </el-select>
+      </el-form-item>
       <el-form-item>
         <el-button @click="handleQuery"><Icon icon="ep:search" class="mr-5px" /> 搜索</el-button>
         <el-button @click="resetQuery"><Icon icon="ep:refresh" class="mr-5px" /> 重置</el-button>
+        <el-button type="primary" plain @click="openForm()" v-hasPermi="['jsc:product:create']">
+          <Icon icon="ep:plus" class="mr-5px" /> 新建商品
+        </el-button>
         <el-button type="primary" plain @click="productImportRef?.open()" v-hasPermi="['jsc:product:import']">
           <Icon icon="ep:upload" class="mr-5px" /> 导入
         </el-button>
@@ -85,11 +95,21 @@
       <el-table-column label="分类" min-width="120" show-overflow-tooltip>
         <template #default="{ row }">{{ row.categoryName || '-' }}</template>
       </el-table-column>
-      <el-table-column label="长 / 宽 / 高（厘米）" min-width="170">
+      <el-table-column label="单件长 / 宽 / 高（厘米）" min-width="170">
         <template #default="{ row }">{{ row.length }} × {{ row.width }} × {{ row.height }}</template>
       </el-table-column>
       <el-table-column label="单件体积(m³)" width="130" align="center">
         <template #default="{ row }">{{ formatNumber(row.unitVolume, 6) }}</template>
+      </el-table-column>
+      <el-table-column label="外箱长 / 宽 / 高（厘米）" min-width="170">
+        <!-- 2026-12-03 v1.1：没填外箱尺寸装柜体积是估算的 → 标黄提示去补；填了“无外包装”的不提示 -->
+        <template #default="{ row }">
+          <el-tooltip v-if="row.boxSizeComplete === false" content="没填外箱尺寸，装柜体积按单件尺寸估算；点【编辑】补外箱尺寸" placement="top">
+            <span class="text-orange-500">未填（装柜体积是估算的）</span>
+          </el-tooltip>
+          <span v-else-if="row.boxSizeComplete">{{ row.boxLength }} × {{ row.boxWidth }} × {{ row.boxHeight }}</span>
+          <span v-else>-</span>
+        </template>
       </el-table-column>
       <el-table-column label="净重 / 毛重（千克）" width="170" align="center">
         <template #default="{ row }">
@@ -122,6 +142,20 @@
           <span v-else>-</span>
         </template>
       </el-table-column>
+      <!-- 资料完整度（2026-12-03 v1.1）：下采购单前必填的 6 项缺了会被拦；缺的项悬停显示 -->
+      <el-table-column label="资料完整度" width="120" align="center">
+        <template #default="{ row }">
+          <el-tooltip
+            v-if="row.dataComplete === false"
+            placement="top"
+            :content="`缺：${(row.dataMissingItems || []).join('、')}（下采购单会被拦）`"
+          >
+            <JscStatusTag domain="dataComplete" :value="false" :text="`缺 ${row.dataMissingItems?.length || 0} 项`" />
+          </el-tooltip>
+          <JscStatusTag v-else-if="row.dataComplete === true" domain="dataComplete" :value="true" />
+          <span v-else>-</span>
+        </template>
+      </el-table-column>
       <el-table-column label="操作" width="220" align="center" fixed="right">
         <template #default="{ row }">
           <!-- 改全部字段（jsc:product:update）或只改报关字段（jsc:product:update-customs-field）的人都能进 -->
@@ -133,12 +167,12 @@
           >
             编辑
           </el-button>
-          <!-- 【查看选品记录】→ 选品记录页该条（选品页带 ?id= 会直接打开【查看】弹窗）；导入的老商品没有 -->
+          <!-- 【查看选品记录】→ 页内弹窗（不跳路由、左侧菜单不动，2026-12-03 v1.1）；导入的老商品没有 -->
           <el-button
             v-if="row.selectionId"
             link
             type="primary"
-            @click="goSelection(row.selectionId)"
+            @click="openSelection(row.selectionId)"
             v-hasPermi="['jsc:selection:query']"
           >
             查看选品记录
@@ -147,7 +181,10 @@
       </el-table-column>
       <template #empty>
         <JscEmptyState :text="JSC_EMPTY_HINT.product">
-          <el-button v-hasPermi="['jsc:product:import']" type="primary" @click="productImportRef?.open()">
+          <el-button v-hasPermi="['jsc:product:create']" type="primary" @click="openForm()">
+            <Icon icon="ep:plus" class="mr-5px" />新建商品
+          </el-button>
+          <el-button v-hasPermi="['jsc:product:import']" type="primary" plain @click="productImportRef?.open()">
             <Icon icon="ep:upload" class="mr-5px" />导入
           </el-button>
         </JscEmptyState>
@@ -163,6 +200,8 @@
 
   <!-- 编辑弹窗（按字段组权限决定能改哪些） -->
   <ProductForm ref="formRef" @success="getList" />
+  <!-- 查看选品记录弹窗（只读；页内弹、不跳路由） -->
+  <SelectionDetail ref="selectionDetailRef" />
 
   <!-- 导入商品（老商品，SKU 沿用原编码） -->
   <JscImportDialog
@@ -184,12 +223,13 @@
 </template>
 
 <script setup lang="ts">
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute } from 'vue-router'
 import download from '@/utils/download'
 import * as ProductApi from '@/api/jsc/basedata/product'
 import * as HsCodeApi from '@/api/jsc/basedata/hs-code'
 import { JSC_PAGE_SIZE } from '@/api/jsc/common/constants'
 import ProductForm from './ProductForm.vue'
+import SelectionDetail from '../selection/SelectionDetail.vue'
 import ArchiveSelect from '@/views/jsc/components/ArchiveSelect.vue'
 import JscStatusTag from '@/views/jsc/components/JscStatusTag.vue'
 import JscRowWarnTag from '@/views/jsc/components/JscRowWarnTag.vue'
@@ -200,12 +240,11 @@ import { JSC_EMPTY_HINT, warnRowClassName } from '@/views/jsc/components/list'
 import { formatNumber } from '@/views/jsc/components/format'
 import { hasPermission } from '@/directives/permission/hasPermi'
 
-/** 运营 > 商品：正式商品档案。列表 + 编辑 + 两个导入弹窗（商品不新建，只能从选品审批通过产生） */
+/** 商品：正式商品档案（全公司大池子）。列表 + 新建 + 编辑 + 两个导入弹窗；选品审批通过也会自动入池 */
 defineOptions({ name: 'JscProduct' })
 
 const message = useMessage()
 const route = useRoute()
-const router = useRouter()
 // 没有分类查询权限的角色（采购、采购助理）不给这个筛选，免得下拉取不到数还报没权限
 const canQueryCategory = hasPermission(['jsc:category:query'])
 
@@ -230,7 +269,8 @@ const queryParams = reactive({
   supplierId: undefined as number | undefined,
   inspectionState: undefined as string | undefined,
   customsFieldComplete: undefined as boolean | undefined,
-  customsFieldMissing: undefined as boolean | undefined
+  customsFieldMissing: undefined as boolean | undefined,
+  dataComplete: undefined as boolean | undefined
 })
 const queryFormRef = ref()
 
@@ -284,15 +324,16 @@ const resetQuery = () => {
 }
 
 const formRef = ref()
+const selectionDetailRef = ref<InstanceType<typeof SelectionDetail>>()
 const productImportRef = ref<InstanceType<typeof JscImportDialog>>()
 const hsImportRef = ref<InstanceType<typeof JscImportDialog>>()
-const openForm = (id: number) => {
+const openForm = (id?: number) => {
   formRef.value.open(id)
 }
 
-/** 【查看选品记录】→ 选品记录页该条（选品页带 ?id= 会直接打开【查看】弹窗） */
-const goSelection = (selectionId: number) => {
-  router.push({ path: '/jsc/operation/selection', query: { id: String(selectionId) } })
+/** 【查看选品记录】→ 页内弹窗（只读），不跳路由、左侧菜单不动 */
+const openSelection = (selectionId: number) => {
+  selectionDetailRef.value?.open(selectionId, 'view')
 }
 
 /** 导出当前筛选结果 */
