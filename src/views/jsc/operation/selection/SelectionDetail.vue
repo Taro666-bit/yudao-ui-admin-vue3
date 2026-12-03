@@ -19,6 +19,18 @@
         <el-descriptions-item label="品名" :span="2">{{ detail?.name || '-' }}</el-descriptions-item>
         <el-descriptions-item label="项目">{{ detail?.projectName || '-' }}</el-descriptions-item>
         <el-descriptions-item label="分类">{{ detail?.categoryName || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="目标店铺">
+          <template v-if="detail?.shopName">
+            {{ detail.shopName }}
+            <span v-if="snapshotSite" class="ml-6px text-gray-400">（{{ snapshotSite }}）</span>
+          </template>
+          <span v-else>-</span>
+        </el-descriptions-item>
+        <el-descriptions-item label="核算方式">
+          <span v-if="detail?.calcSource === 'AUTO'" class="calc-tag calc-tag-auto">自动算</span>
+          <span v-else-if="detail?.shopId" class="calc-tag calc-tag-manual">手填</span>
+          <span v-else class="text-gray-400">手填（未选店铺）</span>
+        </el-descriptions-item>
         <el-descriptions-item label="单件长×宽×高（厘米）" :span="2">
           {{ formatNumber(detail?.length, 2) }} × {{ formatNumber(detail?.width, 2) }} ×
           {{ formatNumber(detail?.height, 2) }}
@@ -32,12 +44,36 @@
           </template>
           <span v-else class="text-orange-500">未填（装柜体积按单件尺寸估算，审批通过后去商品页补）</span>
         </el-descriptions-item>
-        <el-descriptions-item label="参考采购价">
+        <el-descriptions-item label="采购到仓价">
           {{ formatAmount(detail?.refPurchasePrice) || '-' }}
+          <span v-if="detail?.refPurchasePrice != null" class="text-gray-400">元</span>
         </el-descriptions-item>
-        <el-descriptions-item label="预计售价">{{ formatAmount(detail?.estSalePrice) || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="预计售价">
+          {{ formatAmount(detail?.estSalePrice) || '-' }}
+          <span v-if="detail?.estSalePrice != null && profitSnapshot.currency" class="text-gray-400">{{ profitSnapshot.currency }}</span>
+        </el-descriptions-item>
         <el-descriptions-item label="毛利率">{{ formatPercent(detail?.grossMargin) || '-' }}</el-descriptions-item>
         <el-descriptions-item label="资金回报率">{{ formatPercent(detail?.roi) || '-' }}</el-descriptions-item>
+        <!-- 核算明细（v1.4）：提交时快照里的中间值 + 当时用的参数，原样回看、不跟配置变 -->
+        <el-descriptions-item v-if="hasProfitDetail" label="核算明细" :span="2">
+          <div class="calc-detail">
+            <div class="calc-detail-grid">
+              <span>体积</span><span>{{ fmtN(profitSnapshot.calcDetail.volume, 6) }} m³</span>
+              <span>头程</span><span>{{ fmtN(profitSnapshot.calcDetail.headFreight, 2) }} 元（海运基数 {{ fmtN(profitSnapshot.shipBase, 0) }} 元/m³）</span>
+              <span>到仓成本</span><span>{{ fmtN(profitSnapshot.calcDetail.arrivalCostCny, 2) }} 元 = {{ fmtN(profitSnapshot.calcDetail.arrivalCostLocal, 2) }} {{ profitSnapshot.currency }}</span>
+              <span>汇率</span><span>1 {{ profitSnapshot.currency }} = {{ fmtN(profitSnapshot.exchangeRate, 4) }} 元</span>
+              <span>发货费用</span><span>{{ fmtN(profitSnapshot.calcDetail.shipFee, 2) }}</span>
+              <span>广告费</span><span>{{ fmtN(profitSnapshot.calcDetail.adFee, 2) }}（{{ fmtTrim(profitSnapshot.profitParams.adRate) }}%）</span>
+              <span>货损</span><span>{{ fmtN(profitSnapshot.calcDetail.lossFee, 2) }}（{{ fmtTrim(profitSnapshot.profitParams.lossRate) }}%）</span>
+              <span>平台佣金</span><span>{{ fmtN(profitSnapshot.calcDetail.commission, 2) }}（{{ fmtTrim(profitSnapshot.profitParams.commissionRate) }}%）</span>
+              <span>达人佣金</span><span>{{ fmtN(profitSnapshot.calcDetail.creatorFee, 2) }}（{{ fmtTrim(profitSnapshot.profitParams.creatorRate) }}%）</span>
+              <span>税</span><span>{{ fmtN(profitSnapshot.calcDetail.taxFee, 2) }}（{{ fmtTrim(profitSnapshot.profitParams.taxRate) }}%）</span>
+              <span>SFP 服务费</span><span>{{ fmtN(profitSnapshot.calcDetail.sfpFee, 2) }}（{{ fmtTrim(profitSnapshot.profitParams.sfpRate) }}%，上限 {{ fmtTrim(profitSnapshot.profitParams.sfpCap) }}）</span>
+              <span>每件扣费</span><span>{{ fmtN(profitSnapshot.calcDetail.perItemFee, 2) }}</span>
+              <span class="font-bold">毛利</span><span class="font-bold">{{ fmtN(profitSnapshot.calcDetail.grossProfit, 2) }} {{ profitSnapshot.currency }}</span>
+            </div>
+          </div>
+        </el-descriptions-item>
         <el-descriptions-item label="利润核算表" :span="2">
           <el-link v-if="detail?.profitFileUrl" type="primary" :href="detail.profitFileUrl" target="_blank">
             查看附件
@@ -164,6 +200,7 @@
 
 <script setup lang="ts">
 import { formatDate } from '@/utils/formatTime'
+import { DICT_TYPE, getDictLabel } from '@/utils/dict'
 import * as SelectionApi from '@/api/jsc/operation/selection'
 import type { JscHsCodeVO } from '@/api/jsc/basedata/hs-code'
 import ArchiveSelect from '@/views/jsc/components/ArchiveSelect.vue'
@@ -194,6 +231,37 @@ const dialogTitle = computed(
 )
 
 const detail = ref<SelectionApi.JscSelectionVO>()
+
+/** 提交时的利润核算快照（v1.4）：只读回看，不跟当前配置变 */
+const profitSnapshot = computed<Record<string, any>>(() => {
+  const s = detail.value?.paramSnapshot || {}
+  return {
+    currency: s.currency || s.profitParams?.currency || '',
+    calcDetail: s.calcDetail || {},
+    profitParams: s.profitParams || {},
+    shipBase: s.shipBase ?? null,
+    exchangeRate: s.exchangeRate ?? null
+  }
+})
+const hasProfitDetail = computed(() => {
+  const d = profitSnapshot.value.calcDetail
+  return d && d.grossProfit != null
+})
+const snapshotSite = computed(() => {
+  const s = detail.value?.paramSnapshot || {}
+  const country = s.countryCode ? getDictLabel(DICT_TYPE.JSC_COUNTRY, s.countryCode) : ''
+  const platform = s.platformCode ? getDictLabel(DICT_TYPE.JSC_PLATFORM, s.platformCode) : ''
+  return [country, platform].filter(Boolean).join(' · ')
+})
+const fmtN = (v: unknown, digits: number) => {
+  const n = Number(v)
+  return v == null || Number.isNaN(n) ? '-' : n.toFixed(digits)
+}
+// 比例 / 上限等非金额：最多 2 位、去掉尾零（10.00% → 10%，9.50% → 9.5%）
+const fmtTrim = (v: unknown) => {
+  const n = Number(v)
+  return v == null || Number.isNaN(n) ? '-' : String(Number(n.toFixed(2)))
+}
 
 const defaultFormData = () => ({
   supplierId: undefined as number | undefined,
@@ -320,3 +388,32 @@ const submitForm = async () => {
   }
 }
 </script>
+
+<style lang="scss" scoped>
+.calc-tag {
+  font-size: 12px;
+  line-height: 20px;
+  padding: 0 6px;
+  border-radius: 3px;
+}
+.calc-tag-auto {
+  color: var(--el-color-success);
+  background: var(--el-color-success-light-9);
+}
+.calc-tag-manual {
+  color: var(--el-text-color-secondary);
+  background: var(--el-fill-color);
+}
+.calc-detail {
+  width: 100%;
+}
+.calc-detail-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px 16px;
+  font-size: 12px;
+  > span:nth-child(odd) {
+    color: var(--el-text-color-secondary);
+  }
+}
+</style>

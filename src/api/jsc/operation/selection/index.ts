@@ -18,12 +18,16 @@ export interface JscSelectionVO {
   boxWidth?: number | null
   boxHeight?: number | null
   boxGrossWeight?: number | null
-  refPurchasePrice?: number | null // 参考采购价（选填）
-  estSalePrice?: number | null // 预计售价（选填）
+  refPurchasePrice?: number | null // 参考采购到仓价（人民币，选填）
+  estSalePrice?: number | null // 预计售价（站点币种，选填）
+  shopId?: number | null // 目标店铺（v1.4，选填）：带出国家 / 平台取利润参数
+  shopName?: string
+  calcSource?: 'AUTO' | 'MANUAL' | null // 毛利率 / 回报率来路（v1.4）：AUTO 系统按参数算 / MANUAL 运营手填
   grossMargin?: number | null // 毛利率（百分数数值，选填）
   roi?: number | null // 资金回报率（百分数数值，选填）
-  profitFileUrl?: string | null // 利润核算表附件
-  paramSnapshot?: Record<string, any> // 提交时的参数快照
+  profitFileUrl?: string | null // 利润核算表附件（选填）
+  /** 提交时的参数快照；v1.4 扩展：countryCode / platformCode / calcSource / profitParams / calcDetail / manualReason */
+  paramSnapshot?: Record<string, any>
   status: string // JscSelectionStatusEnum：WAIT_LEADER / WAIT_PURCHASER / APPROVED / REJECTED
   submitterId: number
   submitterName?: string
@@ -63,7 +67,39 @@ export const getSelectionCount = (): Promise<{ waitApprove: number }> => {
   return request.get({ url: '/jsc/selection/count' })
 }
 
-// 提交选品（前 6 项必填，长宽高 > 0；外箱尺寸非必填，知道就填）
+/** 利润实时计算入参（表单填完即算） */
+export interface JscProfitCalcReqVO {
+  shopId: number
+  length: number
+  width: number
+  height: number
+  refPurchasePrice: number
+  estSalePrice: number
+}
+
+/** 利润核算结果（04 的 4.2 公式）。calcSource = MANUAL 时只有 manualReason，其余为空 */
+export interface JscProfitCalcVO {
+  calcSource: 'AUTO' | 'MANUAL'
+  manualReason?: string | null
+  countryCode?: string
+  platformCode?: string
+  currency?: string
+  exchangeRate?: number
+  shipBase?: number
+  profitParams?: Record<string, any>
+  /** 中间值：volume / headFreight / arrivalCostCny / arrivalCostLocal / shipFee / adFee / lossFee / commission / creatorFee / taxFee / sfpFee / perItemFee / grossProfit */
+  calcDetail?: Record<string, number>
+  grossProfit?: number
+  grossMargin?: number
+  roi?: number
+}
+
+// 利润实时计算（v1.4）：按店铺定站点取参数；参数缺返回 calcSource = MANUAL + manualReason，不报错
+export const calcProfit = (data: JscProfitCalcReqVO): Promise<JscProfitCalcVO> => {
+  return request.post({ url: '/jsc/selection/calc-profit', data })
+}
+
+// 提交选品（前 6 项必填，长宽高 > 0；外箱尺寸非必填，知道就填；v1.4 带店铺时后端按站点参数重算）
 export const submitSelection = (data: {
   projectId: number
   name: string
@@ -73,6 +109,9 @@ export const submitSelection = (data: {
   height: number
   refPurchasePrice?: number
   estSalePrice?: number
+  shopId?: number
+  /** AUTO（或不传）= 没改自动算的数，后端重算；MANUAL = 手填 / 改过，照传入值存 */
+  calcSource?: 'AUTO' | 'MANUAL'
   grossMargin?: number
   roi?: number
   profitFileUrl?: string
