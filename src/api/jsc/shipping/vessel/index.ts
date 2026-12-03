@@ -205,6 +205,8 @@ export interface JscVesselFormVO {
 /** 船讯分页请求 */
 export interface JscVesselPageReqVO extends PageParam {
   tab?: JscVesselListTab
+  /** 截止时间筛（2026-12-03 v1.5.1：今日截止 / 已过截止数字卡点击用；不传 = 不筛） */
+  deadline?: 'today' | 'overdue'
   keyword?: string
   pod?: string
   etdBegin?: string
@@ -246,6 +248,8 @@ export const getVesselProgress = (id: number): Promise<JscVesselProgressVO> => {
 /** 左栏数字卡计数（03 左侧船讯列表：待出运 / 今日截止 / 已过截止 / 待核对柜） */
 export interface JscVesselCountVO {
   waitLoadCount: number
+  /** 柜子全部待出运（READY）的未出运船讯数（和左栏「待出运」页签同口径，2026-12-03 v1.5.1） */
+  readyCount?: number
   todayDeadlineCount: number
   overdueCount: number
   uncheckedCount: number

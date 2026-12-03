@@ -25,13 +25,13 @@
       </el-button>
     </div>
 
-    <!-- 数字卡（03 左侧船讯列表）：待出运 N 票、今日截止 N 票、已过截止 N 票（红）、待核对柜 N 个（点击切页签）；
+    <!-- 数字卡（03 左侧船讯列表 v1.5.1）：待出运 N 票（= readyCount，和页签同口径）、今日截止 / 已过截止（点击按截止时间筛左栏）、待核对柜（点击跳到有待核对柜子的船讯 → 装柜与核对页签）；
          count 接口失败（后端未就绪 404）时全部显示 0，不影响下面的列表 -->
     <div class="jsc-vessel-list__cards">
       <JscNumberCard label="待出运" :value="counts.ready" tone="primary" :active="tab === 'ready'" @click="switchTab('ready')" />
-      <JscNumberCard label="今日截止" :value="counts.todayDeadline" tone="warning" />
-      <JscNumberCard label="已过截止" :value="counts.overdue" tone="danger" />
-      <JscNumberCard label="待核对柜" :value="counts.unchecked" tone="warning" />
+      <JscNumberCard label="今日截止" :value="counts.todayDeadline" tone="warning" :active="counts.deadlineFilter === 'today'" @click="switchDeadline('today')" />
+      <JscNumberCard label="已过截止" :value="counts.overdue" tone="danger" :active="counts.deadlineFilter === 'overdue'" @click="switchDeadline('overdue')" />
+      <JscNumberCard label="待核对柜" :value="counts.unchecked" tone="warning" @click="emit('jump-unchecked')" />
     </div>
 
     <!-- 页签：待装柜（默认）/ 待出运 / 已出运（统一按柜子状态筛） -->
@@ -178,6 +178,7 @@ const emit = defineEmits<{
   'checked-change': [ids: number[]]
   'batch-depart': [rows: JscVesselVO[]]
   loaded: [list: JscVesselVO[]]
+  'jump-unchecked': []
 }>()
 
 const tab = ref<JscVesselListTab>(props.tab || 'waitLoad')
@@ -186,8 +187,14 @@ const list = ref<JscVesselVO[]>([])
 const total = ref(0)
 const checkedIds = ref<number[]>([])
 const etdRange = ref<string[] | undefined>()
-/** 数字卡计数（接口字段 → 卡片名；接口失败时保持 0） */
-const counts = reactive({ ready: 0, todayDeadline: 0, overdue: 0, unchecked: 0 })
+/** 数字卡计数（接口字段 → 卡片名；接口失败时保持 0）；deadlineFilter：当前选中的截止筛（'' = 没选，控制截止卡高亮） */
+const counts = reactive({
+  ready: 0,
+  todayDeadline: 0,
+  overdue: 0,
+  unchecked: 0,
+  deadlineFilter: '' as '' | 'today' | 'overdue'
+})
 
 /**
  * 拉数字卡计数。/jsc/vessel/count 后端尚未就绪（404）或任何失败 → 全部归 0、吞掉错误，
@@ -196,7 +203,7 @@ const counts = reactive({ ready: 0, todayDeadline: 0, overdue: 0, unchecked: 0 }
 const getCounts = async () => {
   try {
     const c: JscVesselCountVO = await VesselApi.getVesselCount()
-    counts.ready = c?.waitLoadCount ?? 0
+    counts.ready = c?.readyCount ?? 0
     counts.todayDeadline = c?.todayDeadlineCount ?? 0
     counts.overdue = c?.overdueCount ?? 0
     counts.unchecked = c?.uncheckedCount ?? 0
@@ -213,11 +220,12 @@ const queryParams = reactive({
   pageSize: 20,
   keyword: '',
   pod: '',
-  sortBy: 'deadline' as JscVesselSortBy
+  sortBy: 'deadline' as JscVesselSortBy,
+  deadline: undefined as 'today' | 'overdue' | undefined
 })
 
 const hasFilter = computed(
-  () => !!(queryParams.keyword || queryParams.pod || etdRange.value?.length)
+  () => !!(queryParams.keyword || queryParams.pod || queryParams.deadline || etdRange.value?.length)
 )
 
 const getList = async () => {
@@ -231,7 +239,8 @@ const getList = async () => {
       pod: queryParams.pod || undefined,
       etdBegin: etdRange.value?.[0],
       etdEnd: etdRange.value?.[1],
-      sortBy: queryParams.sortBy
+      sortBy: queryParams.sortBy,
+      deadline: queryParams.deadline
     })
     list.value = data.list
     total.value = data.total
@@ -314,7 +323,15 @@ const switchTab = (name: JscVesselListTab) => {
   tab.value = name
   onTabChange()
 }
+/** 今日截止 / 已过截止卡（2026-12-03 v1.5.1）：按截止时间筛左栏，再点一次取消 */
+const switchDeadline = (d: 'today' | 'overdue') => {
+  queryParams.deadline = queryParams.deadline === d ? undefined : d
+  counts.deadlineFilter = queryParams.deadline || ''
+  handleQuery()
+}
 const onTabChange = () => {
+  queryParams.deadline = undefined
+  counts.deadlineFilter = ''
   emit('update:tab', tab.value)
   handleQuery()
 }
@@ -330,7 +347,26 @@ const toggleCheck = (id: number) => {
 const checkedVessels = computed(() => list.value.filter((row) => checkedIds.value.includes(row.id)))
 const canBatchDepart = computed(() => checkedVessels.value.length >= 2)
 
-defineExpose({ getList, refresh: getList, sortBy: queryParams.sortBy, setSortBy: (s: JscVesselSortBy) => { queryParams.sortBy = s; handleQuery() }, switchTab })
+/** 待核对柜卡（2026-12-03 v1.5.1）：取当前页签列表里第一个 containerCountWaitLoad > 0 且 hasAnyLoad 的船讯，没有 → undefined */
+const findUnchecked = () =>
+  list.value.find((v) => (v.containerCountWaitLoad || 0) > 0 && v.hasAnyLoad)
+
+defineExpose({
+  getList,
+  refresh: getList,
+  sortBy: queryParams.sortBy,
+  setSortBy: (s: JscVesselSortBy) => {
+    queryParams.sortBy = s
+    handleQuery()
+  },
+  switchTab,
+  clearDeadline: () => {
+    queryParams.deadline = undefined
+    counts.deadlineFilter = ''
+    handleQuery()
+  },
+  findUnchecked
+})
 </script>
 
 <style lang="scss" scoped>

@@ -11,6 +11,7 @@
         @checked-change="(ids) => (checkedIds = ids)"
         @batch-depart="onBatchDepart"
         @loaded="onListLoaded"
+        @jump-unchecked="jumpToUnchecked"
       />
     </div>
 
@@ -179,6 +180,14 @@ const switchTab = (tab: WorkbenchTab) => {
 
 /** 页签① 点柜号 / 提单号 → 切到「装柜与核对」 */
 const goContainer = (_containerId: number) => {
+  activeTab.value = 'loading'
+}
+
+/** 待核对柜卡（2026-12-03 v1.5.1）：选中有待核对柜子的船讯（取当前页签列表里第一个 containerCountWaitLoad > 0 且 hasAnyLoad 的），右栏跳「装柜与核对」 */
+const jumpToUnchecked = () => {
+  const target = listRef.value?.findUnchecked()
+  if (!target) return
+  activeKey.value = target.id
   activeTab.value = 'loading'
 }
 
