@@ -1,19 +1,12 @@
 <template>
-  <!-- ① 数字卡（有待办才显示，点击即筛选）：货好待出 N 行、差量退回待处理 N 行（本步恒 0，照建） -->
-  <ContentWrap v-if="readyCount > 0 || diffCount > 0">
+  <!-- ① 数字卡（有待办才显示，点击即筛选）：货好待出 N 行（差量退回数字卡 2026-12-03 v1.2 去掉） -->
+  <ContentWrap v-if="readyCount > 0">
     <JscNumberCard
       label="货好待出"
       :value="readyCount"
       tone="warning"
       :active="tab === 'ready'"
       @click="switchTab('ready')"
-    />
-    <JscNumberCard
-      label="差量退回待处理"
-      :value="diffCount"
-      tone="danger"
-      :active="tab === 'diff'"
-      @click="switchTab('diff')"
     />
   </ContentWrap>
 
@@ -22,7 +15,6 @@
     <el-tabs v-model="tab" class="-mb-15px" @tab-change="onTabChange">
       <el-tab-pane label="货好待出" name="ready" />
       <el-tab-pane label="待填货好" name="noReady" />
-      <el-tab-pane label="差量退回" name="diff" />
       <el-tab-pane label="已出货" name="shipped" />
       <el-tab-pane label="已出完" name="finished" />
       <el-tab-pane label="已关闭" name="closed" />
@@ -354,8 +346,8 @@ const message = useMessage()
 /** 默认看“货好待出”（已填货好日期且待出数 > 0 的行），按货好日期从早到晚 */
 const tab = ref<JscShipPlanTab>('ready')
 const isBulkTab = computed(() => tab.value === 'bulk')
-/** 能出货的页签：未关闭、还有待出数的行（货好待出 / 待填货好 / 已出货；差量退回本步恒空，也能勾） */
-const canShipTab = computed(() => ['ready', 'noReady', 'diff', 'shipped'].includes(tab.value))
+/** 能出货的页签：未关闭、还有待出数的行（货好待出 / 待填货好 / 已出货） */
+const canShipTab = computed(() => ['ready', 'noReady', 'shipped'].includes(tab.value))
 /** 【填货好日期】能改的条件：行未关闭、采购单不是草稿（后端同样校验）；权限复用 jsc:purchase-order:update */
 const canEditReadyDate = (row: JscShipPlanItemVO) =>
   hasPermission(['jsc:purchase-order:update']) && row.rowStatus !== 'CLOSED' && row.poStatus !== 'DRAFT'
@@ -365,7 +357,6 @@ const list = ref<JscShipPlanItemVO[]>([])
 const total = ref(0)
 /** 数字卡 */
 const readyCount = ref(0)
-const diffCount = ref(0)
 /** 勾选的行（【出货】用） */
 const selectedRows = ref<JscShipPlanItemVO[]>([])
 
@@ -432,7 +423,6 @@ const getBulkList = async () => {
 const getCount = async () => {
   const data = await ShipPlanApi.getShipPlanCount()
   readyCount.value = data.readyCount || 0
-  diffCount.value = data.diffCount || 0
 }
 
 /** 列表 + 数字卡一起刷新 */

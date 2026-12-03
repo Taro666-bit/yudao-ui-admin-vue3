@@ -1,11 +1,10 @@
 import request from '@/config/axios'
 import type { JscCloseSnapshotVO } from '@/api/jsc/purchase/order'
 
-/** 出货计划页签（第 3 步任务书 §3.2；tab 不传 = ready） */
+/** 出货计划页签（第 3 步任务书 §3.2；tab 不传 = ready；"diff 差量退回"页签 2026-12-03 v1.2 去掉） */
 export type JscShipPlanTab =
   | 'ready' // 货好待出
   | 'noReady' // 待填货好
-  | 'diff' // 差量退回（本步恒为空）
   | 'shipped' // 已出货
   | 'finished' // 已出完
   | 'closed' // 已关闭
@@ -44,10 +43,9 @@ export interface JscShipPlanItemVO {
   createTime?: Date
 }
 
-/** 出货计划的数字卡 */
+/** 出货计划的数字卡（差量退回数字卡 2026-12-03 v1.2 去掉） */
 export interface JscShipPlanCountVO {
   readyCount: number
-  diffCount: number
 }
 
 /** 出货入参（任务书 §3.2.1） */
@@ -94,7 +92,7 @@ export const getShipPlanPage = (
   return request.get<PageResult<JscShipPlanItemVO[]>>({ url: '/jsc/ship-plan/page', params })
 }
 
-// 数字卡：货好待出 N 行、差量退回待处理 N 行
+// 数字卡：货好待出 N 行
 export const getShipPlanCount = (): Promise<JscShipPlanCountVO> => {
   return request.get({ url: '/jsc/ship-plan/count' })
 }
