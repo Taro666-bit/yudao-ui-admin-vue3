@@ -10,80 +10,8 @@
       </el-alert>
     </ContentWrap>
 
-    <!-- ======================== A 待装柜货物区（全公司的货，不随船讯变） ======================== -->
-    <ContentWrap title="待装柜货物">
-      <template #header>
-        <span class="text-12px text-gray-500">全公司的货，按目的海外仓分组；当前船讯柜子的仓默认展开</span>
-      </template>
-      <!-- 筛选：仓、项目、供应商、SKU -->
-      <el-form :inline="true" :model="waitingQuery" size="small" class="-mb-15px">
-        <el-form-item label="仓">
-          <div class="!w-180px"><ArchiveSelect archive="warehouse" v-model="waitingQuery.warehouseId" @change="loadWaiting" /></div>
-        </el-form-item>
-        <el-form-item label="项目">
-          <div class="!w-180px"><ArchiveSelect archive="project" v-model="waitingQuery.projectId" @change="loadWaiting" /></div>
-        </el-form-item>
-        <el-form-item label="供应商">
-          <div class="!w-180px"><ArchiveSelect archive="supplier" v-model="waitingQuery.supplierId" @change="loadWaiting" /></div>
-        </el-form-item>
-        <el-form-item label="SKU">
-          <el-input v-model="waitingQuery.keyword" placeholder="SKU / 品名" clearable class="!w-160px" @keyup.enter="loadWaiting" @clear="loadWaiting" />
-        </el-form-item>
-      </el-form>
-
-      <div v-loading="waitingLoading">
-        <template v-if="waitingGroups.length">
-          <div v-for="g in waitingGroups" :key="g.warehouseId" class="mb-12px">
-            <!-- 仓分组标题：仓名 + 行数 + 【复制清单】→ 货物清单弹窗（询价用） -->
-            <div class="flex items-center py-6px">
-              <el-button link @click="toggleGroup(g.warehouseId)">
-                <Icon :icon="isExpanded(g.warehouseId) ? 'ep:arrow-down' : 'ep:arrow-right'" class="mr-4px" />
-              </el-button>
-              <b>{{ g.warehouseName }}</b>
-              <span class="ml-8px text-12px text-gray-500">{{ g.rows.length }} 行 · 体积 {{ formatNumber(g.volumeTotal) }} m³ · 重量 {{ formatNumber(g.weightTotal) }} kg</span>
-              <el-button link type="primary" class="ml-12px" @click="cargoListRef?.open(g)">
-                <Icon icon="ep:document-copy" class="mr-3px" />复制清单
-              </el-button>
-            </div>
-            <el-table v-show="isExpanded(g.warehouseId)" :data="g.rows" size="small" border :show-header="isFirstExpanded(g.warehouseId)">
-              <el-table-column label="采购单号" prop="purchaseOrderNo" width="150" show-overflow-tooltip />
-              <el-table-column label="供应商" prop="supplierName" min-width="120" show-overflow-tooltip />
-              <el-table-column label="项目" prop="projectName" min-width="100" show-overflow-tooltip />
-              <el-table-column label="SKU" prop="productSku" width="120" show-overflow-tooltip />
-              <el-table-column label="品名" prop="productName" min-width="140" show-overflow-tooltip />
-              <el-table-column label="结算方式" width="80" align="center">
-                <template #default="{ row }">{{ settleMethodText(row.settleMethod) }}</template>
-              </el-table-column>
-              <el-table-column label="待装柜数" width="90" align="right">
-                <template #default="{ row }">{{ formatNumber(row.waitLoadQty) }}</template>
-              </el-table-column>
-              <el-table-column label="单件体积" width="90" align="right">
-                <template #default="{ row }">{{ formatNumber(row.unitVolume) }}</template>
-              </el-table-column>
-              <el-table-column label="单件毛重" width="90" align="right">
-                <template #default="{ row }">{{ row.unitGrossWeight == null ? '未填' : formatNumber(row.unitGrossWeight) }}</template>
-              </el-table-column>
-              <el-table-column label="体积合计" width="100" align="right">
-                <template #default="{ row }">{{ formatNumber(row.volumeTotal) }}</template>
-              </el-table-column>
-              <el-table-column label="重量合计" width="100" align="right">
-                <template #default="{ row }">{{ row.weightTotal == null ? '-' : formatNumber(row.weightTotal) }}</template>
-              </el-table-column>
-              <el-table-column label="需求时间" width="90">
-                <template #default="{ row }">{{ row.demandMonth || '-' }}</template>
-              </el-table-column>
-              <el-table-column label="货好日期" width="110">
-                <template #default="{ row }">{{ row.readyDate || '-' }}</template>
-              </el-table-column>
-            </el-table>
-          </div>
-        </template>
-        <JscEmptyState v-else-if="!waitingLoading" :text="JSC_EMPTY_HINT.noWaitingCargo" />
-      </div>
-    </ContentWrap>
-
     <!-- ======================== B 提单号 → 柜子（三层） ======================== -->
-    <ContentWrap v-if="vessel" title="提单号 → 柜子">
+    <ContentWrap title="提单号 → 柜子">
       <template #header>
         <span class="text-12px text-gray-500">待核对柜 {{ vessel.progress?.tab2?.uncheckedLoadedCount ?? 0 }} · 待截单提单号 {{ siWaitingCount }}</span>
       </template>
@@ -217,16 +145,11 @@
         <el-button v-if="vessel.editable" type="primary" @click="emit('go-tab', 'vessel')">去添加柜子</el-button>
       </JscEmptyState>
     </ContentWrap>
-    <ContentWrap v-else>
-      <JscEmptyState :text="JSC_EMPTY_HINT.noVessel" />
-    </ContentWrap>
-
     <!-- 弹窗 -->
     <LoadDialog ref="loadDialogRef" @success="refreshAll" />
     <DispatchDialog ref="dispatchDialogRef" @success="refreshAll" />
     <CheckDialog ref="checkDialogRef" @success="onChecked" />
     <SiDialog ref="siDialogRef" @success="refreshAll" />
-    <CargoListDialog ref="cargoListRef" />
   </div>
 </template>
 
@@ -235,12 +158,10 @@ import * as ContainerApi from '@/api/jsc/shipping/container'
 import type {
   JscContainerDetailVO,
   JscLoadItemVO,
-  JscWaitingCargoGroupVO,
   JscWaitingCargoRowVO
 } from '@/api/jsc/shipping/container'
 import { JscSettleMethodEnum } from '@/api/jsc/purchase/order'
 import type { JscContainerVO, JscVesselDetailVO } from '@/api/jsc/shipping/vessel'
-import ArchiveSelect from '@/views/jsc/components/ArchiveSelect.vue'
 import JscStatusTag from '@/views/jsc/components/JscStatusTag.vue'
 import JscEmptyState from '@/views/jsc/components/JscEmptyState.vue'
 import { JSC_EMPTY_HINT } from '@/views/jsc/components/list'
@@ -249,52 +170,21 @@ import LoadDialog from './dialogs/LoadDialog.vue'
 import DispatchDialog from './dialogs/DispatchDialog.vue'
 import CheckDialog from './dialogs/CheckDialog.vue'
 import SiDialog from './dialogs/SiDialog.vue'
-import CargoListDialog from './dialogs/CargoListDialog.vue'
 import LoadingListPopover from './dialogs/LoadingListPopover.vue'
 import { formatLoadingList, useCopyText } from './textFormat'
 
 /**
- * 页签 ② 装柜与核对（03）：A 待装柜货物区（全公司，按仓分组）→ B 提单号 → 柜子 → 供应商块 → 行。
+ * 页签 ② 装柜与核对（03 v1.5）：提单号 → 柜子 → 供应商块 → 行。原 A 区「待装柜货物」已拎到左栏顶部固定项（WaitingCargoPanel）。
  * 柜子行操作按状态显示；被截单冻结的【装柜】置灰 + tooltip；【出运】【撤销出运】不在本页签。
  */
 defineOptions({ name: 'JscLoadingPanel' })
 
-const props = defineProps<{ vessel?: JscVesselDetailVO | null }>()
+/** v1.5：父组件只在左栏选中某条船讯时才渲染本面板（v-else），所以 vessel 必有 */
+const props = defineProps<{ vessel: JscVesselDetailVO }>()
 const emit = defineEmits<{ refresh: []; 'go-tab': [tab: 'vessel' | 'voyage'] }>()
 
 const message = useMessage()
 const { copyText } = useCopyText()
-
-// ======================== A 区 ========================
-const waitingLoading = ref(false)
-const waitingGroups = ref<JscWaitingCargoGroupVO[]>([])
-const waitingQuery = reactive<{ warehouseId?: number; projectId?: number; supplierId?: number; keyword?: string }>({})
-/** 默认展开的仓（当前船讯柜子的仓） */
-const expandedWarehouses = ref<Set<number>>(new Set())
-
-const loadWaiting = async () => {
-  waitingLoading.value = true
-  try {
-    waitingGroups.value = (await ContainerApi.getWaitingCargoList(waitingQuery)) || []
-    if (!expandedWarehouses.value.size) {
-      expandedWarehouses.value = new Set(
-        (props.vessel?.containers || []).map((c) => c.warehouseId).filter(Boolean)
-      )
-    }
-  } finally {
-    waitingLoading.value = false
-  }
-}
-const toggleGroup = (id: number) => {
-  const s = new Set(expandedWarehouses.value)
-  s.has(id) ? s.delete(id) : s.add(id)
-  expandedWarehouses.value = s
-}
-const isExpanded = (id: number) => expandedWarehouses.value.has(id) || !expandedWarehouses.value.size
-const isFirstExpanded = (id: number) => waitingGroups.value.find((g) => isExpanded(g.warehouseId))?.warehouseId === id
-
-const settleMethodText = (method?: string | null) =>
-  method === JscSettleMethodEnum.BUYOUT ? '买单' : method === JscSettleMethodEnum.NORMAL ? '正报' : '-'
 
 // ======================== B 区：按提单号分组 ========================
 type BlGroup = {
@@ -305,11 +195,14 @@ type BlGroup = {
   hasLoad: boolean
 }
 
-const vesselDeparted = computed(() => props.vessel?.status !== 'NOT_DEPARTED')
+const settleMethodText = (method?: string | null) =>
+  method === JscSettleMethodEnum.BUYOUT ? '买单' : method === JscSettleMethodEnum.NORMAL ? '正报' : '-'
+
+const vesselDeparted = computed(() => props.vessel.status !== 'NOT_DEPARTED')
 
 const blGroups = computed<BlGroup[]>(() => {
   const map = new Map<string, BlGroup>()
-  ;(props.vessel?.containers || []).forEach((c) => {
+  ;(props.vessel.containers || []).forEach((c) => {
     const key = c.blNo || '__none__'
     const hit = map.get(key)
     if (hit) hit.containers.push(c)
@@ -406,7 +299,6 @@ const loadDialogRef = ref<InstanceType<typeof LoadDialog>>()
 const dispatchDialogRef = ref<InstanceType<typeof DispatchDialog>>()
 const checkDialogRef = ref<InstanceType<typeof CheckDialog>>()
 const siDialogRef = ref<InstanceType<typeof SiDialog>>()
-const cargoListRef = ref<InstanceType<typeof CargoListDialog>>()
 
 /** 【装柜】：拉详情 + 该仓候选行 → 弹窗 */
 const handleLoad = async (c: JscContainerVO) => {
@@ -421,7 +313,7 @@ const handleLoad = async (c: JscContainerVO) => {
 const handleDispatch = async (c: JscContainerVO) => {
   const detail = await ContainerApi.getContainerDetail(c.id)
   details[c.id] = detail
-  dispatchDialogRef.value?.open({ container: detail, vgmDeadline: props.vessel?.vgmDeadline })
+  dispatchDialogRef.value?.open({ container: detail, vgmDeadline: props.vessel.vgmDeadline })
 }
 
 /** 【核对】/【重新核对】：拉详情 → 弹窗 */
@@ -439,7 +331,7 @@ const onChecked = () => {
 
 /** 【截单】/【重新提交截单】 */
 const handleSi = (g: BlGroup) => {
-  siDialogRef.value?.open({ vesselId: props.vessel!.id, blNo: g.blNo, editable: !vesselDeparted.value })
+  siDialogRef.value?.open({ vesselId: props.vessel.id, blNo: g.blNo, editable: !vesselDeparted.value })
 }
 
 /** 柜子行【复制清单】：整柜清单（不标“贵司”）——直接复制整柜顺序表，供应商块上的【复制清单】才是“贵司”版 */
@@ -464,14 +356,12 @@ const handleSort = async (c: JscContainerVO, index: number, delta: number) => {
 const refreshAll = () => {
   emit('refresh')
   openContainers.value.forEach((id) => loadDetail(id))
-  loadWaiting()
 }
 
 /** “去出运”提示：至少一个柜子、全部 = 待出运、航程 = 未出运 */
 const showGoVoyage = computed(() => {
   const v = props.vessel
   return (
-    !!v &&
     v.status === 'NOT_DEPARTED' &&
     (v.containers?.length ?? 0) > 0 &&
     v.containers!.every((c) => c.status === 'READY')
@@ -479,12 +369,10 @@ const showGoVoyage = computed(() => {
 })
 
 watch(
-  () => props.vessel?.id,
+  () => props.vessel.id,
   () => {
     openContainers.value = new Set()
     Object.keys(details).forEach((k) => delete details[Number(k)])
-    expandedWarehouses.value = new Set()
-    loadWaiting()
   },
   { immediate: true }
 )

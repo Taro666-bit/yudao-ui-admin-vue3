@@ -4,8 +4,9 @@
     <div class="jsc-workbench__left">
       <VesselList
         ref="listRef"
-        v-model="currentVesselId"
+        v-model:active-key="activeKey"
         v-model:tab="listTab"
+        :waiting-summary="waitingSummary"
         @create="openVesselForm()"
         @checked-change="(ids) => (checkedIds = ids)"
         @batch-depart="onBatchDepart"
@@ -14,7 +15,16 @@
     </div>
 
     <div class="jsc-workbench__right">
+      <!-- 左栏选「待装柜货物」→ 右栏全宽清单，不显示摘要条和页签栏（03 v1.5） -->
+      <WaitingCargoPanel v-if="activeKey === 'waiting'" @loaded="waitingSummary = $event" @create-vessel="openVesselForm()" />
+
+      <template v-else>
       <VesselSummaryBar :vessel="vessel" @edit="openVesselForm(vessel!)" />
+
+      <!-- 已出运只读横幅（03 v1.5）：航程状态 ≠ 未出运时出黄色横幅，各页签写操作按钮按 vessel.editable 隐藏 -->
+      <ContentWrap v-if="vessel && vessel.status !== 'NOT_DEPARTED'" class="!mb-0 !mt-10px">
+        <el-alert type="warning" :closable="false" show-icon title="这条船已出运，所有页签只读" />
+      </ContentWrap>
 
       <!-- 5 个页签 + 完成度圆点；点圆点切到那个页签 -->
       <ContentWrap class="!mb-0">
@@ -36,11 +46,12 @@
 
       <div class="jsc-workbench__body">
         <VesselPanel v-if="activeTab === 'vessel'" :vessel="vessel" @edit-vessel="openVesselForm(vessel!)" @create-vessel="openVesselForm()" @refresh="refreshAll" @go-container="goContainer" />
-        <LoadingPanel v-else-if="activeTab === 'loading'" :vessel="vessel" @refresh="refreshAll" @go-tab="switchTab" />
+        <LoadingPanel v-else-if="activeTab === 'loading' && vessel" :vessel="vessel" @refresh="refreshAll" @go-tab="switchTab" />
         <CustomsPanel v-else-if="activeTab === 'customs'" ref="customsRef" @reload="refreshAll" />
         <VoyagePanel v-else-if="activeTab === 'voyage'" :vessel="vessel" @reload="refreshAll" @goto="switchTab" />
         <FeePanel v-else-if="activeTab === 'fee'" />
       </div>
+      </template>
     </div>
 
     <VesselForm ref="vesselFormRef" @success="onVesselSaved" />
@@ -55,6 +66,7 @@ import type { JscVesselDetailVO, JscVesselListTab, JscVesselVO } from '@/api/jsc
 import { useWorkbenchStore } from '@/store/modules/jscWorkbench'
 import VesselList from './VesselList.vue'
 import VesselSummaryBar from './VesselSummaryBar.vue'
+import WaitingCargoPanel from './WaitingCargoPanel.vue'
 import VesselPanel from './VesselPanel.vue'
 import LoadingPanel from './LoadingPanel.vue'
 import CustomsPanel from './CustomsPanel.vue'
@@ -65,7 +77,8 @@ import BatchDepartDialog from './dialogs/BatchDepartDialog.vue'
 import { WORKBENCH_TABS, DOT_LABEL, calcDots, tabFromRoute, type WorkbenchTab } from './progress'
 
 /**
- * 出运工作台（壳）。6 条路由（workbench / entry-vessel / entry-loading / entry-customs / entry-voyage / entry-fee）共用这一个组件，
+ * 出运工作台（壳，03 v1.5）。左栏选什么右栏显示什么：'waiting' = 「待装柜货物」全宽清单（默认）；数字 = 该船讯摘要条 + 5 个页签。
+ * 6 条路由（workbench / entry-vessel / entry-loading / entry-customs / entry-voyage / entry-fee）共用这一个组件，
  * 所以不写 defineOptions({ name })。默认页签按 path 末段去 `entry-` 定，合法 ?tab= 优先，?id= 定位船讯；页内切页签不写 ?tab=。
  * 左栏选中后 get 一次详情，provide 给各面板；任何面板改了船讯就重调。
  */
@@ -87,7 +100,10 @@ const onBatchDepart = (rows: JscVesselVO[]) => {
   })
 }
 
-const currentVesselId = ref<number | undefined>(store.currentVesselId)
+/** 左栏选中的键：'waiting' = 「待装柜货物」（默认，v1.5）；数字 = 船讯 id */
+const activeKey = ref<number | 'waiting'>(store.currentVesselId ?? 'waiting')
+/** 左栏固定项的摘要（仓数 / 体积），WaitingCargoPanel 加载完回传 */
+const waitingSummary = ref<{ warehouseCount: number; volumeTotal: number } | undefined>()
 const activeTab = ref<WorkbenchTab>(tabFromRoute(route.path, route.query.tab as string | undefined))
 const listTab = ref<JscVesselListTab>('waitLoad')
 
@@ -109,7 +125,10 @@ watch(
 const vessel = ref<JscVesselDetailVO | null>(null)
 const dots = computed(() => calcDots(vessel.value?.progress))
 
-/** 左栏选中后 get 一次详情 */
+/** 船讯 id：左栏选了某条船讯才有；选「待装柜货物」时为 undefined */
+const currentVesselId = computed(() => (typeof activeKey.value === 'number' ? activeKey.value : undefined))
+
+/** 左栏选中后 get 一次详情；选「待装柜货物」→ 清空 */
 const loadVessel = async () => {
   store.setCurrentVessel(currentVesselId.value)
   if (!currentVesselId.value) {
@@ -137,7 +156,7 @@ const onListLoaded = (list: JscVesselVO[]) => {
   if (queryId && !locateDone) {
     if (list.some((v) => v.id === queryId)) {
       locateDone = true
-      currentVesselId.value = queryId
+      activeKey.value = queryId
       return
     }
     if (listTab.value !== 'ready') {
@@ -146,9 +165,10 @@ const onListLoaded = (list: JscVesselVO[]) => {
     }
     locateDone = true
   }
-  // 当前选中的不在这一页里（比如切了页签、删了）→ 选第一条
-  if (!currentVesselId.value || !list.some((v) => v.id === currentVesselId.value)) {
-    currentVesselId.value = list[0]?.id
+  // v1.5：不再自动选第一条船讯——进页面默认停在「待装柜货物」。
+  // 选中的船讯不在当前列表页里（切了页签 / 删了）→ 回到「待装柜货物」，不乱跳到别的船。
+  if (typeof activeKey.value === 'number' && !list.some((v) => v.id === activeKey.value)) {
+    activeKey.value = 'waiting'
   }
 }
 
@@ -170,26 +190,18 @@ const openVesselForm = (v?: JscVesselDetailVO) => {
   vesselFormRef.value?.open(v)
 }
 
-/** 新建成功 → 左列表多一条并选中；编辑成功 → 刷新 */
+/** 新建成功 → 左列表多一条并选中它、右栏切到「船讯与柜子」（03 v1.5）；编辑成功 → 刷新 */
 const onVesselSaved = async (id?: number) => {
   if (id) {
-    // 新建：回到待装柜页签把它选上
     listTab.value = 'waitLoad'
     listRef.value?.setSortBy('deadline')
     await listRef.value?.getList()
-    currentVesselId.value = id
+    activeKey.value = id
+    activeTab.value = 'vessel'
     if (!listRef.value) return
   }
   refreshAll()
 }
-
-// 右侧没选船讯、左栏有数据时自动选第一条
-watch(
-  () => vessel.value,
-  (v) => {
-    if (!v && currentVesselId.value == null) listRef.value?.selectFirstIfNeeded(currentVesselId.value)
-  }
-)
 
 onMounted(() => {
   loadVessel()

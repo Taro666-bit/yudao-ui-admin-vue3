@@ -1,6 +1,23 @@
 <template>
-  <!-- 左栏船讯列表（03「左侧船讯列表」；宽 320px）：数字卡 4 个 → 页签 3 个 → 筛选 → 卡片行 -->
+  <!-- 左栏（03「整体布局」v1.5；宽 320px）：顶部固定项「待装柜货物」→ 标题 + 新建 → 数字卡 4 个 → 页签 3 个 → 筛选 → 卡片行 -->
   <div class="jsc-vessel-list">
+    <!-- 顶部固定项「待装柜货物」（03 v1.5）：选中它 → 右栏是全公司的待装柜清单、不显示页签栏。
+         只放两行字：标题 + 摘要（N 仓 · X m³）；清单在右栏全宽显示，这里不放表格（320px 放不下 13 列） -->
+    <div
+      class="jsc-waiting-entry"
+      :class="{ 'is-active': activeKey === 'waiting' }"
+      @click="emit('update:activeKey', 'waiting')"
+    >
+      <div class="flex items-center">
+        <Icon icon="ep:boxes" class="mr-6px text-16px" />
+        <span class="text-14px font-600">待装柜货物</span>
+      </div>
+      <div class="text-12px text-gray-500">
+        <template v-if="waitingSummary">待装柜 {{ waitingSummary.warehouseCount }} 仓 · {{ formatNumber(waitingSummary.volumeTotal) }} m³</template>
+        <template v-else>暂无待装柜货物</template>
+      </div>
+    </div>
+
     <div class="mb-12px flex items-center justify-between">
       <span class="text-15px font-600">船讯</span>
       <el-button type="primary" size="small" @click="emit('create')" v-hasPermi="['jsc:vessel:create']">
@@ -67,8 +84,8 @@
         v-for="row in list"
         :key="row.id"
         class="jsc-vessel-card"
-        :class="{ 'is-active': row.id === modelValue }"
-        @click="emit('update:modelValue', row.id)"
+        :class="{ 'is-active': row.id === activeKey }"
+        @click="emit('update:activeKey', row.id)"
       >
         <!-- 第一行：勾选框 + 船名/航次 + 航程状态标签 -->
         <div class="flex items-center">
@@ -137,22 +154,25 @@ import JscNumberCard from '@/views/jsc/components/JscNumberCard.vue'
 import JscStatusTag from '@/views/jsc/components/JscStatusTag.vue'
 import JscEmptyState from '@/views/jsc/components/JscEmptyState.vue'
 import { JSC_EMPTY_HINT } from '@/views/jsc/components/list'
+import { formatNumber } from '@/views/jsc/components/format'
 import { WORKBENCH_TABS, calcDots, type DotMap } from './progress'
 
 /**
- * 左栏船讯列表（03）：一票船一张卡片行；统一按柜子状态筛；页签内按“最近截止时间”从早到晚，已过的排最前并标红（后端排好）。
+ * 左栏（03 v1.5）：顶部固定项「待装柜货物」+ 一票船一张卡片行；统一按柜子状态筛；进页面默认选「待装柜货物」，不自动选船讯；页签内按“最近截止时间”从早到晚，已过的排最前并标红（后端排好）。
  * 卡片行的圆点用列表行上的计数算（containerCount / missingCount / hasAnyLoad 等），不等详情。
  */
 defineOptions({ name: 'JscVesselList' })
 
 const props = defineProps<{
-  /** 当前选中的船讯 id */
-  modelValue?: number
+  /** 左栏当前选中的键（03 v1.5）：'waiting' = 顶部「待装柜货物」固定项；数字 = 该 id 的船讯 */
+  activeKey: number | 'waiting'
   /** 左栏页签（默认 waitLoad） */
   tab?: JscVesselListTab
+  /** 「待装柜货物」摘要（仓数 / 体积合计），由右栏清单加载后回传；空 = 暂无 */
+  waitingSummary?: { warehouseCount: number; volumeTotal: number }
 }>()
 const emit = defineEmits<{
-  'update:modelValue': [id: number]
+  'update:activeKey': [key: number | 'waiting']
   'update:tab': [tab: JscVesselListTab]
   create: []
   'checked-change': [ids: number[]]
@@ -310,12 +330,7 @@ const toggleCheck = (id: number) => {
 const checkedVessels = computed(() => list.value.filter((row) => checkedIds.value.includes(row.id)))
 const canBatchDepart = computed(() => checkedVessels.value.length >= 2)
 
-/** 默认选中第一条（进页 / 没选中时） */
-const selectFirstIfNeeded = (current?: number) => {
-  if (!current && list.value.length) emit('update:modelValue', list.value[0].id)
-}
-
-defineExpose({ getList, refresh: getList, selectFirstIfNeeded, sortBy: queryParams.sortBy, setSortBy: (s: JscVesselSortBy) => { queryParams.sortBy = s; handleQuery() }, switchTab })
+defineExpose({ getList, refresh: getList, sortBy: queryParams.sortBy, setSortBy: (s: JscVesselSortBy) => { queryParams.sortBy = s; handleQuery() }, switchTab })
 </script>
 
 <style lang="scss" scoped>
@@ -368,6 +383,26 @@ defineExpose({ getList, refresh: getList, selectFirstIfNeeded, sortBy: queryPara
 
   &__body {
     flex: 1;
+  }
+}
+
+/* 顶部固定项「待装柜货物」：和船讯卡片同款边框/选中态，视觉上是一组 */
+.jsc-waiting-entry {
+  padding: 8px 10px;
+  margin-bottom: 10px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 6px;
+  cursor: pointer;
+  line-height: 20px;
+  transition: background-color 0.15s;
+
+  &:hover {
+    background: var(--el-fill-color-light);
+  }
+
+  &.is-active {
+    border-color: var(--el-color-primary);
+    background: var(--el-color-primary-light-9);
   }
 }
 
