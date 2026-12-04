@@ -427,23 +427,32 @@ const resetForm = () => {
   font-weight: 600;
   color: var(--el-text-color-regular);
 }
-// 两列「标签 | 值」紧凑表，照设计图；奇数行浅底色
+// 两列「标签 | 值」紧凑表，照设计图：项 auto 宽紧贴内容，值 1fr 右对齐；第 3 列左边界画竖线分隔两列
 .profit-detail-grid {
   display: grid;
-  grid-template-columns: 1fr auto 1fr auto;
-  gap: 0 20px;
+  grid-template-columns: auto 1fr auto 1fr;
+  gap: 0 0;
+  line-height: 26px;
   > span {
     line-height: 26px;
     white-space: nowrap;
+    padding-right: 12px;
   }
-  > span:nth-child(4n + 1),
-  > span:nth-child(4n + 3) {
-    color: var(--el-text-color-secondary);
-  }
+  // 第 2 列（左列的值）和第 4 列（右列的值）右对齐、贴着自己的右边界
   > span:nth-child(4n + 2),
   > span:nth-child(4n + 4) {
     text-align: right;
     font-variant-numeric: tabular-nums;
+    padding-right: 16px;
+  }
+  // 第 3 列（右列的项名）左边界画竖线，整列连续
+  > span:nth-child(4n + 3) {
+    border-left: 1px solid var(--el-border-color-lighter);
+    padding-left: 16px;
+  }
+  > span:nth-child(4n + 1),
+  > span:nth-child(4n + 3) {
+    color: var(--el-text-color-secondary);
   }
 }
 .profit-gross {

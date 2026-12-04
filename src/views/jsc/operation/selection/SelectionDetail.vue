@@ -409,10 +409,28 @@ const submitForm = async () => {
 }
 .calc-detail-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 4px 16px;
-  font-size: 12px;
-  > span:nth-child(odd) {
+  grid-template-columns: auto 1fr auto 1fr;
+  gap: 0 0;
+  line-height: 26px;
+  > span {
+    line-height: 26px;
+    padding: 2px 0;
+  }
+  // 第 2 / 4 列（值）右对齐；值文本长（如「…元（海运基数 …元/m³）」），允许换行不加 nowrap
+  > span:nth-child(4n + 2),
+  > span:nth-child(4n + 4) {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    padding-right: 16px;
+    word-break: break-all;
+  }
+  // 第 3 列（右列的项名）左边界画竖线，整列连续
+  > span:nth-child(4n + 3) {
+    border-left: 1px solid var(--el-border-color-lighter);
+    padding-left: 16px;
+  }
+  > span:nth-child(4n + 1),
+  > span:nth-child(4n + 3) {
     color: var(--el-text-color-secondary);
   }
 }
