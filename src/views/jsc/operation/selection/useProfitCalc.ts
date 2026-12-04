@@ -23,7 +23,7 @@ export type ProfitCalcInput = {
 }
 
 const sameNumber = (a?: number | null, b?: number | null) => {
-  if (a == null || a == null) return (a ?? null) === (b ?? null)
+  if (a == null || b == null) return (a ?? null) === (b ?? null)
   return Math.abs(Number(a) - Number(b)) < 0.000001
 }
 

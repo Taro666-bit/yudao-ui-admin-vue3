@@ -64,6 +64,25 @@ describe('useProfitCalc', () => {
     expect(p.showManualTip.value).toBe(false)
   })
 
+  it('AUTO 亏损品 → 负数原样回填不被夹成 0；sameNumber b 为 null 走判空分支', async () => {
+    // Taro 真机同款亏损数据（后端实算：毛利率 −248.10 / 回报率 −19358.05）
+    const calc = vi.fn().mockResolvedValue(autoVO({ grossMargin: -248.1, roi: -19358.05 }))
+    const filled: number[] = []
+    const p = useProfitCalc({ calc, onAuto: (m, r) => filled.push(m, r) })
+    await p.run(full)
+    expect(p.state.value).toBe('auto')
+    expect(filled).toEqual([-248.1, -19358.05])
+    expect(p.result.value?.grossMargin).toBe(-248.1)
+    expect(p.result.value?.roi).toBe(-19358.05)
+    expect(p.submitSource.value).toBe('AUTO')
+    // b（自动算的毛利率）为 null、a 为 0 → 走判空分支：0 ≠ null → 标手填
+    const calc2 = vi.fn().mockResolvedValue(autoVO({ grossMargin: undefined as any, roi: 30.04 }))
+    const p2 = useProfitCalc({ calc: calc2, onAuto: () => {} })
+    await p2.run(full)
+    p2.syncFields(0, 30.04)
+    expect(p2.state.value).toBe('overridden')
+  })
+
   it('后端 MANUAL（没配参数）→ 黄色提示、不回填、submitSource = MANUAL', async () => {
     const calc = vi.fn().mockResolvedValue({ calcSource: 'MANUAL', manualReason: '该站点（MX · SHOPEE）未配利润参数，请手填' })
     const onAuto = vi.fn()

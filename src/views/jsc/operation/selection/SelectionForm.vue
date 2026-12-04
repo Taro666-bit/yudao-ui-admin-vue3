@@ -101,12 +101,12 @@
               </el-col>
               <el-col :span="12">
                 <el-form-item label="毛利率（%）" prop="grossMargin">
-                  <el-input-number v-model="formData.grossMargin" :min="0" :precision="2" :controls="false" :placeholder="profit.state.value === 'auto' ? '' : '选填，百分数，如 35 = 35%'" class="!w-1/1" @change="onResultChange" />
+                  <el-input-number v-model="formData.grossMargin" :precision="2" :controls="false" :placeholder="profit.state.value === 'auto' ? '' : '选填，百分数，如 35 = 35%'" class="!w-1/1" @change="onResultChange" />
                 </el-form-item>
               </el-col>
               <el-col :span="12">
                 <el-form-item label="资金回报率（%）" prop="roi">
-                  <el-input-number v-model="formData.roi" :min="0" :precision="2" :controls="false" :placeholder="profit.state.value === 'auto' ? '' : '选填，百分数，如 35 = 35%'" class="!w-1/1" @change="onResultChange" />
+                  <el-input-number v-model="formData.roi" :precision="2" :controls="false" :placeholder="profit.state.value === 'auto' ? '' : '选填，百分数，如 35 = 35%'" class="!w-1/1" @change="onResultChange" />
                 </el-form-item>
               </el-col>
             </el-row>
