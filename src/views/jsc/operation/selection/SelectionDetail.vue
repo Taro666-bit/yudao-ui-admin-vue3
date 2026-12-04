@@ -16,7 +16,9 @@
             自审通过（无他人审批）
           </el-tag>
         </el-descriptions-item>
-        <el-descriptions-item label="品名" :span="2">{{ detail?.name || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="品名" :span="2">{{
+          detail?.name || '-'
+        }}</el-descriptions-item>
         <el-descriptions-item label="项目">{{ detail?.projectName || '-' }}</el-descriptions-item>
         <el-descriptions-item label="分类">{{ detail?.categoryName || '-' }}</el-descriptions-item>
         <el-descriptions-item label="目标店铺">
@@ -37,12 +39,23 @@
         </el-descriptions-item>
         <!-- 外箱尺寸（2026-12-03 v1.1）：审批通过带到商品；没填 → 装柜体积按单件尺寸估算 -->
         <el-descriptions-item label="外箱尺寸" :span="2">
-          <template v-if="detail?.hasOuterPack === false">无外包装（装柜体积按单件尺寸估算）</template>
-          <template v-else-if="detail?.boxLength != null && detail?.boxWidth != null && detail?.boxHeight != null">
-            {{ formatNumber(detail?.boxLength, 2) }} × {{ formatNumber(detail?.boxWidth, 2) }} × {{ formatNumber(detail?.boxHeight, 2) }}（厘米）
-            <span v-if="detail?.boxGrossWeight != null" class="ml-8px text-gray-500">毛重 {{ formatNumber(detail?.boxGrossWeight, 4) }} kg</span>
+          <template v-if="detail?.hasOuterPack === false"
+            >无外包装（装柜体积按单件尺寸估算）</template
+          >
+          <template
+            v-else-if="
+              detail?.boxLength != null && detail?.boxWidth != null && detail?.boxHeight != null
+            "
+          >
+            {{ formatNumber(detail?.boxLength, 2) }} × {{ formatNumber(detail?.boxWidth, 2) }} ×
+            {{ formatNumber(detail?.boxHeight, 2) }}（厘米）
+            <span v-if="detail?.boxGrossWeight != null" class="ml-8px text-gray-500"
+              >毛重 {{ formatNumber(detail?.boxGrossWeight, 4) }} kg</span
+            >
           </template>
-          <span v-else class="text-orange-500">未填（装柜体积按单件尺寸估算，审批通过后去商品页补）</span>
+          <span v-else class="text-orange-500"
+            >未填（装柜体积按单件尺寸估算，审批通过后去商品页补）</span
+          >
         </el-descriptions-item>
         <el-descriptions-item label="采购到仓价">
           {{ formatAmount(detail?.refPurchasePrice) || '-' }}
@@ -50,37 +63,130 @@
         </el-descriptions-item>
         <el-descriptions-item label="预计售价">
           {{ formatAmount(detail?.estSalePrice) || '-' }}
-          <span v-if="detail?.estSalePrice != null && profitSnapshot.currency" class="text-gray-400">{{ profitSnapshot.currency }}</span>
+          <span
+            v-if="detail?.estSalePrice != null && profitSnapshot.currency"
+            class="text-gray-400"
+            >{{ profitSnapshot.currency }}</span
+          >
         </el-descriptions-item>
-        <el-descriptions-item label="毛利率">{{ formatPercent(detail?.grossMargin) || '-' }}</el-descriptions-item>
-        <el-descriptions-item label="资金回报率">{{ formatPercent(detail?.roi) || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="毛利率">{{
+          formatPercent(detail?.grossMargin) || '-'
+        }}</el-descriptions-item>
+        <el-descriptions-item label="资金回报率">{{
+          formatPercent(detail?.roi) || '-'
+        }}</el-descriptions-item>
         <!-- 核算明细（v1.4）：提交时快照里的中间值 + 当时用的参数，原样回看、不跟配置变 -->
         <el-descriptions-item v-if="hasProfitDetail" label="核算明细" :span="2">
           <div class="calc-detail">
             <div class="calc-detail-grid">
-              <span>体积</span><span>{{ fmtN(profitSnapshot.calcDetail.volume, 6) }} m³</span>
-              <span>头程</span><span>{{ fmtN(profitSnapshot.calcDetail.headFreight, 2) }} 元（海运基数 {{ fmtN(profitSnapshot.shipBase, 0) }} 元/m³）</span>
-              <span>到仓成本</span><span>{{ fmtN(profitSnapshot.calcDetail.arrivalCostCny, 2) }} 元 = {{ fmtN(profitSnapshot.calcDetail.arrivalCostLocal, 2) }} {{ profitSnapshot.currency }}</span>
-              <span>汇率</span><span>1 {{ profitSnapshot.currency }} = {{ fmtN(profitSnapshot.exchangeRate, 4) }} 元</span>
-              <span>发货费用</span><span>{{ fmtN(profitSnapshot.calcDetail.shipFee, 2) }}</span>
-              <span>广告费</span><span>{{ fmtN(profitSnapshot.calcDetail.adFee, 2) }}（{{ fmtTrim(profitSnapshot.profitParams.adRate) }}%）</span>
-              <span>货损</span><span>{{ fmtN(profitSnapshot.calcDetail.lossFee, 2) }}（{{ fmtTrim(profitSnapshot.profitParams.lossRate) }}%）</span>
-              <span>平台佣金</span><span>{{ fmtN(profitSnapshot.calcDetail.commission, 2) }}（{{ fmtTrim(profitSnapshot.profitParams.commissionRate) }}%）</span>
-              <span>达人佣金</span><span>{{ fmtN(profitSnapshot.calcDetail.creatorFee, 2) }}（{{ fmtTrim(profitSnapshot.profitParams.creatorRate) }}%）</span>
-              <span>税</span><span>{{ fmtN(profitSnapshot.calcDetail.taxFee, 2) }}（{{ fmtTrim(profitSnapshot.profitParams.taxRate) }}%）</span>
-              <span>SFP 服务费</span><span>{{ fmtN(profitSnapshot.calcDetail.sfpFee, 2) }}（{{ fmtTrim(profitSnapshot.profitParams.sfpRate) }}%，上限 {{ fmtTrim(profitSnapshot.profitParams.sfpCap) }}）</span>
-              <span>每件扣费</span><span>{{ fmtN(profitSnapshot.calcDetail.perItemFee, 2) }}</span>
-              <span class="font-bold">毛利</span><span class="font-bold">{{ fmtN(profitSnapshot.calcDetail.grossProfit, 2) }} {{ profitSnapshot.currency }}</span>
+              <div class="calc-detail-col">
+                <div class="calc-detail-row">
+                  <span>体积</span><span>{{ fmtN(profitSnapshot.calcDetail.volume, 6) }} m³</span>
+                </div>
+                <div class="calc-detail-row">
+                  <span>到仓成本</span
+                  ><span
+                    >{{ fmtN(profitSnapshot.calcDetail.arrivalCostCny, 2) }} 元 =
+                    {{ fmtN(profitSnapshot.calcDetail.arrivalCostLocal, 2) }}
+                    {{ profitSnapshot.currency }}</span
+                  >
+                </div>
+                <div class="calc-detail-row">
+                  <span>发货费用</span><span>{{ fmtN(profitSnapshot.calcDetail.shipFee, 2) }}</span>
+                </div>
+                <div class="calc-detail-row">
+                  <span>货损</span
+                  ><span
+                    >{{ fmtN(profitSnapshot.calcDetail.lossFee, 2) }}（{{
+                      fmtTrim(profitSnapshot.profitParams.lossRate)
+                    }}%）</span
+                  >
+                </div>
+                <div class="calc-detail-row">
+                  <span>达人佣金</span
+                  ><span
+                    >{{ fmtN(profitSnapshot.calcDetail.creatorFee, 2) }}（{{
+                      fmtTrim(profitSnapshot.profitParams.creatorRate)
+                    }}%）</span
+                  >
+                </div>
+                <div class="calc-detail-row">
+                  <span>每件扣费</span
+                  ><span>{{ fmtN(profitSnapshot.calcDetail.perItemFee, 2) }}</span>
+                </div>
+              </div>
+              <div class="calc-detail-col calc-detail-col-right">
+                <div class="calc-detail-row">
+                  <span>头程</span
+                  ><span
+                    >{{ fmtN(profitSnapshot.calcDetail.headFreight, 2) }} 元（海运基数
+                    {{ fmtN(profitSnapshot.shipBase, 0) }} 元/m³）</span
+                  >
+                </div>
+                <div class="calc-detail-row">
+                  <span>汇率</span
+                  ><span
+                    >1 {{ profitSnapshot.currency }} =
+                    {{ fmtN(profitSnapshot.exchangeRate, 4) }} 元</span
+                  >
+                </div>
+                <div class="calc-detail-row">
+                  <span>广告费</span
+                  ><span
+                    >{{ fmtN(profitSnapshot.calcDetail.adFee, 2) }}（{{
+                      fmtTrim(profitSnapshot.profitParams.adRate)
+                    }}%）</span
+                  >
+                </div>
+                <div class="calc-detail-row">
+                  <span>平台佣金</span
+                  ><span
+                    >{{ fmtN(profitSnapshot.calcDetail.commission, 2) }}（{{
+                      fmtTrim(profitSnapshot.profitParams.commissionRate)
+                    }}%）</span
+                  >
+                </div>
+                <div class="calc-detail-row">
+                  <span>税</span
+                  ><span
+                    >{{ fmtN(profitSnapshot.calcDetail.taxFee, 2) }}（{{
+                      fmtTrim(profitSnapshot.profitParams.taxRate)
+                    }}%）</span
+                  >
+                </div>
+                <div class="calc-detail-row">
+                  <span>SFP 服务费</span
+                  ><span
+                    >{{ fmtN(profitSnapshot.calcDetail.sfpFee, 2) }}（{{
+                      fmtTrim(profitSnapshot.profitParams.sfpRate)
+                    }}%，上限 {{ fmtTrim(profitSnapshot.profitParams.sfpCap) }}）</span
+                  >
+                </div>
+              </div>
+              <div class="calc-detail-row calc-detail-gross">
+                <span class="font-bold">毛利</span
+                ><span class="font-bold"
+                  >{{ fmtN(profitSnapshot.calcDetail.grossProfit, 2) }}
+                  {{ profitSnapshot.currency }}</span
+                >
+              </div>
             </div>
           </div>
         </el-descriptions-item>
         <el-descriptions-item label="利润核算表" :span="2">
-          <el-link v-if="detail?.profitFileUrl" type="primary" :href="detail.profitFileUrl" target="_blank">
+          <el-link
+            v-if="detail?.profitFileUrl"
+            type="primary"
+            :href="detail.profitFileUrl"
+            target="_blank"
+          >
             查看附件
           </el-link>
           <span v-else>-</span>
         </el-descriptions-item>
-        <el-descriptions-item label="提交人">{{ detail?.submitterName || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="提交人">{{
+          detail?.submitterName || '-'
+        }}</el-descriptions-item>
         <el-descriptions-item label="提交时间">
           {{ detail?.submitTime ? formatDate(detail.submitTime) : '-' }}
         </el-descriptions-item>
@@ -143,11 +249,16 @@
             </el-col>
             <el-col :span="24">
               <el-form-item label="是否商检" prop="needInspection">
-                <el-radio-group :model-value="formData.needInspection ?? undefined" @update:model-value="setNeedInspection">
+                <el-radio-group
+                  :model-value="formData.needInspection ?? undefined"
+                  @update:model-value="setNeedInspection"
+                >
                   <el-radio :value="true">是</el-radio>
                   <el-radio :value="false">否</el-radio>
                 </el-radio-group>
-                <div class="w-full text-12px leading-18px text-gray-400">选 HS 编码后按监管条件带出，可改</div>
+                <div class="w-full text-12px leading-18px text-gray-400"
+                  >选 HS 编码后按监管条件带出，可改</div
+                >
               </el-form-item>
             </el-col>
             <!-- 外箱尺寸（2026-12-03 v1.1）：运营提交时填了就带出来，采购可以改；审批通过一起带到商品 -->
@@ -288,8 +399,11 @@ const formRules = computed(() => ({
         hsCode: [{ required: true, message: 'HS 编码不能为空', trigger: 'change' }],
         needInspection: [
           {
-            validator: (_rule: any, value: boolean | undefined, callback: (error?: Error) => void) =>
-              value == null ? callback(new Error('是否商检不能为空')) : callback(),
+            validator: (
+              _rule: any,
+              value: boolean | undefined,
+              callback: (error?: Error) => void
+            ) => (value == null ? callback(new Error('是否商检不能为空')) : callback()),
             trigger: 'change'
           }
         ]
@@ -311,7 +425,7 @@ const formRules = computed(() => ({
 const onHsChange = (_code: string | undefined, record: JscHsCodeVO | undefined) => {
   isNewHs.value = !!_code && !record
   formData.value.addToHsArchive = false
-  formData.value.needInspection = record ? record.suggestNeedInspection ?? undefined : undefined
+  formData.value.needInspection = record ? (record.suggestNeedInspection ?? undefined) : undefined
 }
 
 /** 单选组吐出来的是宽类型，这里收窄成 boolean */
@@ -391,47 +505,72 @@ const submitForm = async () => {
 
 <style lang="scss" scoped>
 .calc-tag {
+  padding: 0 6px;
   font-size: 12px;
   line-height: 20px;
-  padding: 0 6px;
   border-radius: 3px;
 }
+
 .calc-tag-auto {
   color: var(--el-color-success);
   background: var(--el-color-success-light-9);
 }
+
 .calc-tag-manual {
   color: var(--el-text-color-secondary);
   background: var(--el-fill-color);
 }
+
 .calc-detail {
   width: 100%;
 }
+// 两列「项 值 | 项 值」：每列内部项值靠近（项 auto、值紧跟、10px 间距），两列之间竖线 + 空隙
+// 详情页值文本长（如「…元（海运基数 …元/m³）」），不加 nowrap、允许换行
 .calc-detail-grid {
   display: grid;
-  grid-template-columns: auto 1fr auto 1fr;
-  gap: 0 0;
-  line-height: 26px;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 24px;
+  font-size: 12px;
+  align-items: start;
+}
+
+.calc-detail-col {
+  display: grid;
+  row-gap: 0;
+}
+
+.calc-detail-row {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: 10px;
+  align-items: baseline;
+
   > span {
-    line-height: 26px;
     padding: 2px 0;
+    line-height: 26px;
   }
-  // 第 2 / 4 列（值）右对齐；值文本长（如「…元（海运基数 …元/m³）」），允许换行不加 nowrap
-  > span:nth-child(4n + 2),
-  > span:nth-child(4n + 4) {
-    text-align: right;
-    font-variant-numeric: tabular-nums;
-    padding-right: 16px;
-    word-break: break-all;
-  }
-  // 第 3 列（右列的项名）左边界画竖线，整列连续
-  > span:nth-child(4n + 3) {
-    border-left: 1px solid var(--el-border-color-lighter);
-    padding-left: 16px;
-  }
-  > span:nth-child(4n + 1),
-  > span:nth-child(4n + 3) {
+
+  > span:first-child {
+    justify-self: start;
     color: var(--el-text-color-secondary);
   }
+
+  > span:last-child {
+    justify-self: start;
+    font-variant-numeric: tabular-nums;
+    word-break: break-all;
+  }
+}
+// 毛利行横跨整行、保留加粗
+.calc-detail-gross {
+  padding-top: 6px;
+  margin-top: 2px;
+  border-top: 1px solid var(--el-border-color-lighter);
+  grid-column: 1 / -1;
+}
+
+.calc-detail-col-right {
+  padding-left: 24px;
+  border-left: 1px solid var(--el-border-color-lighter);
 }
 </style>
