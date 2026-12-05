@@ -5,25 +5,25 @@
       v-loading="formLoading"
       :model="formData"
       :rules="formRules"
-      label-width="120px"
+      label-position="top"
     >
       <!-- 一、基础信息：运营改全部；采购、物流只读 -->
       <div class="mb-10px font-bold">
         基础信息
         <span v-if="!canEditBaseNow" class="ml-8px text-12px font-normal text-gray-400">（你只能改下面的报关字段）</span>
       </div>
-      <el-row>
-        <el-col :span="8">
+      <el-row :gutter="16">
+        <el-col :span="6">
           <el-form-item label="SKU 编码">
-            <el-input :model-value="isCreate ? '保存后由系统生成（分类编码 + 流水）' : formData.sku" disabled />
+            <el-input :model-value="isCreate ? '保存后系统自动生成' : formData.sku" disabled />
           </el-form-item>
         </el-col>
-        <el-col :span="8">
+        <el-col :span="12">
           <el-form-item label="品名" prop="name">
             <el-input v-model="formData.name" :disabled="!canEditBaseNow" maxlength="200" placeholder="请输入品名" />
           </el-form-item>
         </el-col>
-        <el-col :span="8">
+        <el-col :span="6">
           <el-form-item label="分类" prop="categoryId">
             <!-- 只改报关字段的人（采购、采购助理、物流）没有分类查询权限：直接显示分类名，不下拉 -->
             <ArchiveSelect v-if="canEditBaseNow" archive="category" v-model="formData.categoryId" plus-new />
@@ -50,17 +50,17 @@
             <el-input :model-value="unitVolumeText" disabled />
           </el-form-item>
         </el-col>
-        <el-col :span="8">
+        <el-col :span="6">
           <el-form-item label="净重（千克）" prop="netWeight">
             <el-input-number v-model="formData.netWeight" :disabled="!canEditBaseNow" :min="0" :precision="4" :controls="false" class="!w-1/1" />
           </el-form-item>
         </el-col>
-        <el-col :span="8">
+        <el-col :span="6">
           <el-form-item label="毛重（千克）" prop="grossWeight">
             <el-input-number v-model="formData.grossWeight" :disabled="!canEditBaseNow" :min="0" :precision="4" :controls="false" class="!w-1/1" />
           </el-form-item>
         </el-col>
-        <el-col :span="8">
+        <el-col :span="6">
           <el-form-item label="每箱装数" prop="packQty">
             <el-input-number v-model="formData.packQty" :disabled="!canEditBaseNow" :min="1" :precision="0" controls-position="right" class="!w-1/1" />
           </el-form-item>
@@ -68,121 +68,125 @@
       </el-row>
 
       <!-- 外箱尺寸（2026-12-03 v1.1）：有无外包装 + 外箱长宽高毛重，非必填；装柜有外箱按箱算、没有按单件估 -->
-      <el-form-item label="外箱尺寸" label-width="120px" class="!mb-0">
+      <div class="form-section">
+        <div class="mb-10px font-bold">外箱尺寸</div>
         <OuterPackFields :model="formData" :span="6" :disabled="!canEditBaseNow" />
-      </el-form-item>
+      </div>
 
       <!-- 二、供货供应商子表（2026-12-03 v1.1，04 表 15a）：一个 SKU 多家供应商，标一家默认；只有能改基础字段的人能改 -->
-      <el-form-item v-if="canEditBaseNow" label="供货供应商" label-width="120px" class="!mb-0">
-        <div class="w-full">
-          <ProductSupplierSubTable v-model="formData.suppliers" prop-prefix="suppliers" />
-        </div>
-      </el-form-item>
+      <div v-if="canEditBaseNow" class="form-section">
+        <div class="mb-10px font-bold">供货供应商</div>
+        <ProductSupplierSubTable v-model="formData.suppliers" prop-prefix="suppliers" />
+      </div>
       <!-- 只能改报关字段的人：子表只读展示 -->
-      <el-form-item v-else label="供货供应商" label-width="120px" class="!mb-0">
-        <div class="w-full">
-          <ProductSupplierSubTable v-model="formData.suppliers" prop-prefix="_readonlySuppliers" disabled />
-        </div>
-      </el-form-item>
+      <div v-else class="form-section">
+        <div class="mb-10px font-bold">供货供应商</div>
+        <ProductSupplierSubTable v-model="formData.suppliers" prop-prefix="_readonlySuppliers" disabled />
+      </div>
 
       <!-- 二、报关字段：运营、采购、物流都能改（HS 编码到换算系数） -->
-      <div class="mb-10px mt-6px font-bold">报关字段</div>
-      <el-row>
-        <el-col :span="8">
-          <el-form-item label="HS 编码" prop="hsCode">
-            <el-select
-              v-model="formData.hsCode"
-              class="w-1/1"
-              filterable
-              remote
-              clearable
-              allow-create
-              default-first-option
-              :remote-method="searchHs"
-              :loading="hsLoading"
-              :disabled="!canEditCustoms"
-              placeholder="输入编码或品名搜索"
-              @change="onHsChange"
-            >
-              <el-option
-                v-for="item in hsOptions"
-                :key="item.code"
-                :label="`${item.code} ${item.name}`"
-                :value="item.code"
-              />
-            </el-select>
-            <!-- 手填的新编码：有 jsc:hs-code:create 的人才能勾“同时加入 HS 档案”（第 15 批 ⑤-2） -->
-            <div v-if="isNewHs && canEditCustoms && canCreateHs" class="w-full">
-              <el-checkbox v-model="formData.addToHsArchive" size="small">同时加入 HS 档案</el-checkbox>
-            </div>
-            <div v-else-if="isNewHs" class="w-full text-12px leading-18px text-gray-400">
-              这个编码不在 HS 档案里，保存会被拦；请联系有「HS 编码」新建权限的同事先加进档案
-            </div>
-          </el-form-item>
-        </el-col>
-        <el-col :span="16">
-          <el-form-item label="申报要素" prop="declElements">
-            <el-input
-              v-model="formData.declElements"
-              type="textarea"
-              :rows="3"
-              :disabled="!canEditCustoms"
-              maxlength="1000"
-              placeholder="选 HS 编码后带出，可改"
-            />
-          </el-form-item>
-        </el-col>
-        <el-col :span="8">
-          <el-form-item label="法定计量单位" prop="legalUnit">
-            <el-input v-model="formData.legalUnit" :disabled="!canEditCustoms" maxlength="32" placeholder="选 HS 编码后带出，可改" />
-          </el-form-item>
-        </el-col>
-        <el-col :span="8">
-          <el-form-item label="监管条件">
-            <el-input :model-value="formData.supervisionConditions" disabled placeholder="带出 HS 编码档案" />
-          </el-form-item>
-        </el-col>
-        <el-col :span="8">
-          <el-form-item label="检验检疫类别">
-            <el-input :model-value="formData.inspectionCategories" disabled placeholder="带出 HS 编码档案" />
-          </el-form-item>
-        </el-col>
-        <el-col :span="8">
-          <el-form-item label="是否商检" prop="needInspection">
-            <div class="w-full">
-              <el-radio-group
-                :model-value="formData.needInspection ?? undefined"
+      <div class="form-section">
+        <div class="mb-10px font-bold">报关字段</div>
+        <el-row :gutter="16">
+          <el-col :span="6">
+            <el-form-item label="HS 编码" prop="hsCode">
+              <el-select
+                v-model="formData.hsCode"
+                class="w-1/1"
+                filterable
+                remote
+                clearable
+                allow-create
+                default-first-option
+                :remote-method="searchHs"
+                :loading="hsLoading"
                 :disabled="!canEditCustoms"
-                @update:model-value="setNeedInspection"
+                placeholder="输入编码或品名搜索"
+                @change="onHsChange"
               >
-                <el-radio :value="true">是</el-radio>
-                <el-radio :value="false">否</el-radio>
-              </el-radio-group>
-              <!-- HS 编码为空时显示“待确认”（黄），不默认成“否” -->
-              <JscStatusTag v-if="formData.needInspection == null" domain="needInspection" :value="null" />
-              <div class="w-full text-12px leading-18px text-gray-400">选 HS 编码后按监管条件带出，可改</div>
-            </div>
-          </el-form-item>
-        </el-col>
-        <el-col :span="8">
-          <el-form-item label="英文品名" prop="englishName">
-            <el-input v-model="formData.englishName" :disabled="!canEditCustoms" maxlength="200" placeholder="报关单、发票用" />
-          </el-form-item>
-        </el-col>
-        <el-col :span="8">
-          <el-form-item label="换算系数" prop="convertFactor">
-            <el-input-number v-model="formData.convertFactor" :disabled="!canEditCustoms" :min="0" :precision="6" :controls="false" class="!w-1/1" />
-            <div class="w-full text-12px leading-18px text-gray-400">采购单位和报关单位不一样时用</div>
-          </el-form-item>
-        </el-col>
-      </el-row>
+                <el-option
+                  v-for="item in hsOptions"
+                  :key="item.code"
+                  :label="`${item.code} ${item.name}`"
+                  :value="item.code"
+                />
+              </el-select>
+              <!-- 手填的新编码：有 jsc:hs-code:create 的人才能勾“同时加入 HS 档案”（第 15 批 ⑤-2） -->
+              <div v-if="isNewHs && canEditCustoms && canCreateHs" class="w-full">
+                <el-checkbox v-model="formData.addToHsArchive" size="small">同时加入 HS 档案</el-checkbox>
+              </div>
+              <div v-else-if="isNewHs" class="w-full text-12px leading-18px text-gray-400">
+                这个编码不在 HS 档案里，保存会被拦；请联系有「HS 编码」新建权限的同事先加进档案
+              </div>
+            </el-form-item>
+          </el-col>
+          <el-col :span="18">
+            <el-form-item label="申报要素" prop="declElements">
+              <el-input
+                v-model="formData.declElements"
+                type="textarea"
+                :rows="3"
+                :disabled="!canEditCustoms"
+                maxlength="1000"
+                placeholder="选 HS 编码后带出，可改"
+              />
+            </el-form-item>
+          </el-col>
+          <el-col :span="6">
+            <el-form-item label="法定计量单位" prop="legalUnit">
+              <el-input v-model="formData.legalUnit" :disabled="!canEditCustoms" maxlength="32" placeholder="选 HS 编码后带出，可改" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="6">
+            <el-form-item label="监管条件">
+              <el-input :model-value="formData.supervisionConditions" disabled placeholder="带出 HS 编码档案" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="6">
+            <el-form-item label="检验检疫类别">
+              <el-input :model-value="formData.inspectionCategories" disabled placeholder="带出 HS 编码档案" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="6">
+            <el-form-item label="是否商检" prop="needInspection">
+              <template #label>
+                是否商检
+                <el-tooltip content="选 HS 编码后按监管条件带出，可改" placement="top">
+                  <el-icon class="ml-4px align-middle text-gray-400"><QuestionFilled /></el-icon>
+                </el-tooltip>
+              </template>
+              <div class="w-full">
+                <el-radio-group
+                  :model-value="formData.needInspection ?? undefined"
+                  :disabled="!canEditCustoms"
+                  @update:model-value="setNeedInspection"
+                >
+                  <el-radio :value="true">是</el-radio>
+                  <el-radio :value="false">否</el-radio>
+                </el-radio-group>
+                <!-- HS 编码为空时显示“待确认”（黄），不默认成“否” -->
+                <JscStatusTag v-if="formData.needInspection == null" domain="needInspection" :value="null" />
+              </div>
+            </el-form-item>
+          </el-col>
+          <el-col :span="6">
+            <el-form-item label="英文品名" prop="englishName">
+              <el-input v-model="formData.englishName" :disabled="!canEditCustoms" maxlength="200" placeholder="报关单、发票用" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="6">
+            <el-form-item label="换算系数" prop="convertFactor">
+              <el-input-number v-model="formData.convertFactor" :disabled="!canEditCustoms" :min="0" :precision="6" :controls="false" placeholder="采购与报关单位不同才用" class="!w-1/1" />
+            </el-form-item>
+          </el-col>
+        </el-row>
+      </div>
 
       <!-- 三、认证要求子表：只有运营（能改基础字段的人）能改 -->
-      <el-form-item v-if="canEditBaseNow" label="认证要求" label-width="120px" class="!mb-0">
-        <div class="w-full">
-          <ProductCertSubTable v-model="formData.certs" prop-prefix="certs" />
-        </div>
-      </el-form-item>
+      <div v-if="canEditBaseNow" class="form-section">
+        <div class="mb-10px font-bold">认证要求</div>
+        <ProductCertSubTable v-model="formData.certs" prop-prefix="certs" />
+      </div>
     </el-form>
     <template #footer>
       <el-button @click="closeGuard.close(() => (dialogVisible = false))">取 消</el-button>
@@ -194,6 +198,7 @@
 <script setup lang="ts">
 import { hasPermission } from '@/directives/permission/hasPermi'
 import { erpNumberFormatter } from '@/utils/index'
+import { QuestionFilled } from '@element-plus/icons-vue'
 import * as ProductApi from '@/api/jsc/basedata/product'
 import * as HsCodeApi from '@/api/jsc/basedata/hs-code'
 import JscStatusTag from '@/views/jsc/components/JscStatusTag.vue'
@@ -419,3 +424,12 @@ const resetForm = () => {
   closeGuard.reset()
 }
 </script>
+
+<style lang="scss" scoped>
+/* 章节统一分隔：淡线 + 上间距（不要在 :deep() 里嵌套 &，会整页白屏） */
+.form-section {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--el-border-color-lighter);
+}
+</style>

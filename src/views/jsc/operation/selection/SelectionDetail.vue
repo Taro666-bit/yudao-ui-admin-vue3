@@ -262,10 +262,9 @@
               </el-form-item>
             </el-col>
             <!-- 外箱尺寸（2026-12-03 v1.1）：运营提交时填了就带出来，采购可以改；审批通过一起带到商品 -->
+            <!-- 组件自带「有无外包装」标题行 + 4 个 top 标签字段，外层不要再套左标签 form-item（会吃掉宽度、把组件顶进去） -->
             <el-col :span="24">
-              <el-form-item label="外箱尺寸" class="!mb-0">
-                <OuterPackFields :model="formData" :span="6" />
-              </el-form-item>
+              <OuterPackFields :model="formData" :span="6" />
             </el-col>
           </el-row>
         </template>
