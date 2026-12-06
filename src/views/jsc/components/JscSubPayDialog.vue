@@ -1,5 +1,5 @@
 <template>
-  <!-- 子付款单回填弹窗（720px；03 的 1054 行：付款时间、币种（默认人民币）、金额、凭证；收款抬头账号已带出） -->
+  <!-- 子付款单回填弹窗（720px；03 的 1054 行：付款时间、币种（默认人民币）、金额（只读 = 应付）、汇率（外币必填）、凭证；收款抬头账号已带出；2026-12-06 定：一次付清，外币按实付汇率自动折算） -->
   <Dialog v-model="dialogVisible" title="回填子付款单" width="720px" :before-close="closeGuard.beforeClose">
     <el-descriptions v-if="row" :column="2" border size="small" class="mb-12px">
       <el-descriptions-item label="子付款单号">{{ row.no }}</el-descriptions-item>
@@ -26,22 +26,23 @@
         />
       </el-form-item>
       <el-form-item label="币种" prop="payCurrency">
-        <el-select v-model="formData.payCurrency" class="!w-220px">
+        <el-select v-model="formData.payCurrency" class="!w-220px" @change="onCurrencyChange">
           <el-option v-for="dict in getStrDictOptions(DICT_TYPE.JSC_CURRENCY)" :key="dict.value" :label="dict.label" :value="dict.value" />
         </el-select>
       </el-form-item>
-      <el-form-item v-if="formData.payCurrency !== 'CNY'" label="汇率" prop="payExchangeRate">
+      <el-form-item v-if="formData.payCurrency !== 'CNY'" label="汇率" prop="payExchangeRate" required>
         <el-input-number
           v-model="formData.payExchangeRate"
           :min="0"
           :precision="6"
           :controls="false"
           class="!w-220px"
-          placeholder="留空 = 按配置"
+          placeholder="请输入实付汇率"
+          @change="recalcPayAmount"
         />
       </el-form-item>
       <el-form-item label="金额" prop="payAmount">
-        <el-input-number v-model="formData.payAmount" :min="0.01" :precision="2" :controls="false" class="!w-220px" />
+        <el-input-number v-model="formData.payAmount" :min="0.01" :precision="2" :controls="false" class="!w-220px" disabled />
         <span v-if="formData.payCurrency !== 'CNY' && payRmbPreview" class="ml-8px text-12px text-gray-400">
           约人民币 {{ formatAmount(payRmbPreview) }}
         </span>
@@ -94,11 +95,29 @@ const formData = reactive({
 const rules = {
   payTime: [{ required: true, message: '付款时间不能为空', trigger: 'change' }],
   payCurrency: [{ required: true, message: '币种不能为空', trigger: 'change' }],
+  payExchangeRate: [{ required: true, message: '外币请填实付汇率', trigger: 'blur' }],
   payAmount: [{ required: true, message: '金额不能为空', trigger: 'blur' }]
 }
 
 /** 评审 B5：脏关闭照 JscPayDialog（填了内容点 × / 取消弹确认） */
 const closeGuard = useDirtyClose(() => formData)
+
+/** 金额只读（2026-12-06 定：一次付清）：人民币 = 实际应付；外币 = 实际应付 ÷ 实付汇率，保留 2 位 */
+const recalcPayAmount = () => {
+  const base = Number(row.value?.payableAmount || 0)
+  if (formData.payCurrency === 'CNY') {
+    formData.payAmount = base || undefined
+    return
+  }
+  const rate = formData.payExchangeRate
+  formData.payAmount = rate ? Math.round((base / rate) * 100) / 100 || undefined : undefined
+}
+
+/** 切币种 → 汇率清空重算（外币未填汇率时金额置空，等汇率填入 @change 再算） */
+const onCurrencyChange = () => {
+  formData.payExchangeRate = undefined
+  recalcPayAmount()
+}
 
 const payRmbPreview = computed(() => {
   const rate = formData.payExchangeRate
