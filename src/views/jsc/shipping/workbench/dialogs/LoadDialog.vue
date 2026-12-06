@@ -274,9 +274,9 @@ const addToCart = (row: LoadRow) => {
   recalc()
 }
 
-/** 【移出】：退回左栏（已装行登记 removedLoadItemIds，本次才加的行直接删） */
+/** 【移出】：退回左栏（已装行登记 removedLoadItemIds 保存时真删，本次才加的行只是退回） */
 const removeRow = (row: LoadRow) => {
-  removeCartRow(rows.value, removedIds.value, row)
+  removeCartRow(removedIds.value, row)
   recalc()
 }
 

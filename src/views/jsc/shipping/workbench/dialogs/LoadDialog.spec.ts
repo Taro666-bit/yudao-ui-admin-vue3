@@ -144,9 +144,8 @@ describe('addToCartRow / removeCartRow：加入进右栏、移出退回左栏', 
 
   it('真实链路：已装 4 件 → 移出 → 再加入 → 还是 4 件（不是回填待装柜数 10）', () => {
     const r = row({ loadItemId: 7, originPlanQty: 4, planQty: 4, waitLoadQty: 10 })
-    const rows = [r]
     const removed: number[] = []
-    removeCartRow(rows, removed, r)
+    removeCartRow(removed, r)
     expect(r.planQty).toBe(0)
     expect(inCartRow(r)).toBe(false)
     addToCartRow(r)
@@ -157,25 +156,42 @@ describe('addToCartRow / removeCartRow：加入进右栏、移出退回左栏', 
     expect(removed).toEqual([])
   })
 
-  it('③ 移出没有 loadItemId 的行 → 直接删掉（回到左栏候选），不进 removedLoadItemIds', () => {
+  it('③ 移出没有 loadItemId 的行 → 不删数据，退回左栏：row 仍在 rows 里、inCartRow false、planQty = 0、不进 removedLoadItemIds', () => {
     const rows = [row({ poItemId: 1 }), row({ poItemId: 2 })]
     const removed: number[] = []
     addToCartRow(rows[0])
-    removeCartRow(rows, removed, rows[0])
-    expect(rows.length).toBe(1)
-    expect(rows[0].poItemId).toBe(2)
-    expect(removed.length).toBe(0)
+    removeCartRow(removed, rows[0])
+    expect(rows.length).toBe(2)
+    expect(rows[0].poItemId).toBe(1)
     expect(inCartRow(rows[0])).toBe(false)
+    expect(rows[0].planQty).toBe(0)
+    expect(removed.length).toBe(0)
+  })
+
+  it('完整往返：新加行 add → remove → add，每次都在预期的栏、数量正确', () => {
+    const r = row({ poItemId: 5, waitLoadQty: 10 })
+    // 1) 加入 → 右栏、10
+    addToCartRow(r)
+    expect(inCartRow(r)).toBe(true)
+    expect(r.planQty).toBe(10)
+    // 2) 移出 → 左栏（不删行）、0、不进移出名单
+    const removed: number[] = []
+    removeCartRow(removed, r)
+    expect(inCartRow(r)).toBe(false)
+    expect(r.planQty).toBe(0)
+    expect(removed).toEqual([])
+    // 3) 再加入 → 右栏、恢复移出前的 10
+    addToCartRow(r)
+    expect(inCartRow(r)).toBe(true)
+    expect(r.planQty).toBe(10)
   })
 
   it('移出已装行（loadItemId 有值）→ 不删行、planQty 归零退回左栏、登记 removedLoadItemIds', () => {
     const r = row({ loadItemId: 7, originPlanQty: 4, planQty: 4 })
-    const rows = [r]
     const removed: number[] = []
-    removeCartRow(rows, removed, r)
-    expect(rows.length).toBe(1)
+    removeCartRow(removed, r)
     expect(r.planQty).toBe(0)
-    expect(r.added).toBeUndefined()
+    expect(r.added).toBe(false)
     expect(inCartRow(r)).toBe(false)
     expect(removed).toEqual([7])
   })
@@ -183,8 +199,8 @@ describe('addToCartRow / removeCartRow：加入进右栏、移出退回左栏', 
   it('重复移出同一已装行不重复登记', () => {
     const r = row({ loadItemId: 7 })
     const removed: number[] = []
-    removeCartRow([r], removed, r)
-    removeCartRow([r], removed, r)
+    removeCartRow(removed, r)
+    removeCartRow(removed, r)
     expect(removed).toEqual([7])
   })
 })
@@ -201,7 +217,7 @@ describe('isInvalidQty：右栏行清空 / 0 = 无效数量，拦【确定】不
   it('移出退回左栏的已装行 planQty = 0 不算无效（不能永远禁【确定】）', () => {
     const r = row({ poItemId: 101, loadItemId: 7, originPlanQty: 4, planQty: 4 })
     const removed: number[] = []
-    removeCartRow([r], removed, r)
+    removeCartRow(removed, r)
     expect(isInvalidQty(r)).toBe(false)
   })
 })
@@ -215,12 +231,12 @@ describe('buildLoadPayload：items 只含右栏里本次装柜数 > 0 的行', (
     const added = row({ poItemId: 102 })
     addToCartRow(added)
     const left = row({ poItemId: 103 })
-    // added 加了又移出（无 loadItemId → 直接删掉）→ 不占 items；left 从没加入过 → 也不占
+    // added 加了又移出（退回左栏）→ 不占 items；left 从没加入过 → 也不占
     const rows = [inCart, added, left]
     const removed = [7]
-    removeCartRow(rows, removed, added)
+    removeCartRow(removed, added)
     const payload = buildLoadPayload(cont, rows, removed, ADJUST, false)
-    expect(rows.map((r) => r.poItemId)).toEqual([101, 103])
+    expect(rows.map((r) => r.poItemId)).toEqual([101, 102, 103])
     expect(payload.containerId).toBe(1)
     expect(payload.items).toEqual([{ loadItemId: 7, poItemId: 101, planQty: 4 }])
     expect(payload.removedLoadItemIds).toEqual([7])

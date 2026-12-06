@@ -53,20 +53,18 @@ export const addToCartRow = (row: LoadRow): void => {
 }
 
 /**
- * 【移出】：把该行退回左栏。之前已装进本柜（loadItemId 有值）→ 不删行，planQty 归零 + 标 removed，
- * 原数暂存 removedPlanQty（提交时进 removedLoadItemIds，后端才真删明细）；本次才加进来的 → 直接从数据里删掉。
+ * 【移出】：两种行语义统一 —— 都退回左栏、不删数据，区别只是已装行额外登记 removedLoadItemIds
+ * （保存时后端才真删明细）。之前已装进本柜（loadItemId 有值）→ planQty 归零 + 原数暂存
+ * removedPlanQty + 标 removed；本次才【加入】的行 → added = false、planQty 归零（不进移出名单）。
  */
-export const removeCartRow = (rows: LoadRow[], removedLoadItemIds: number[], row: LoadRow): void => {
+export const removeCartRow = (removedLoadItemIds: number[], row: LoadRow): void => {
   if (row.loadItemId != null) {
     if (!removedLoadItemIds.includes(row.loadItemId)) removedLoadItemIds.push(row.loadItemId)
-    row.removedPlanQty = row.planQty ?? 0
-    row.planQty = 0
-    row.added = undefined
     row.removed = true
-    return
   }
-  const i = rows.indexOf(row)
-  if (i >= 0) rows.splice(i, 1)
+  row.removedPlanQty = row.planQty ?? 0
+  row.planQty = 0
+  row.added = false
 }
 
 /** 右栏行数量无效（清空 / 0 / 负数）：输入框标红 + 禁【确定】；不会被当成移出、不进 items */
