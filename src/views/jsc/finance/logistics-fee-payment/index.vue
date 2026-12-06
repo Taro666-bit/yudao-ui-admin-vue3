@@ -123,8 +123,8 @@
           >
             撤销回填
           </el-button>
-          <!-- 申请单详情在本页弹窗看（03 的 1057 行：不跳财务页）；点申请单号看费用单明细 -->
-          <el-button v-if="row.sourceId" link type="primary" @click="openFeeDetail(row)">申请单详情</el-button>
+          <!-- 付款明细按子付款单看（2026-12-06 Taro 定）：只显示这一条子付款单对应的收费项目和应付金额 -->
+          <el-button v-if="row.sourceId" link type="primary" @click="openFeeDetail(row)">付款明细</el-button>
         </template>
       </el-table-column>
       <template #empty>
@@ -269,8 +269,14 @@ const openCreateFee = () => {
   feeFormRef.value?.open()
 }
 
+/** 付款明细按子付款单看（2026-12-06 Taro 定）：只显示这一条子付款单对应的收费项目和应付金额 */
 const openFeeDetail = (row: JscPaymentVO) => {
-  if (row.sourceId) feeDetailRef.value?.open(row.sourceId)
+  if (!row.sourceId) return
+  const pm = row.payMethod
+  feeDetailRef.value?.open(
+    row.sourceId,
+    pm === 'PUBLIC' || pm === 'PRIVATE' ? { id: row.id, payMethod: pm } : undefined
+  )
 }
 
 const openPay = (row: JscPaymentVO) => {
