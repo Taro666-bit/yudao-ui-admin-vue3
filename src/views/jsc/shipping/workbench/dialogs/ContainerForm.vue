@@ -13,12 +13,15 @@
           <el-form-item label="提单号" prop="blNo">
             <el-select
               v-model="formData.blNo"
+              ref="blSelectRef"
               filterable
               allow-create
               default-first-option
               clearable
               placeholder="可后补；下拉里是本船讯已有的提单号"
               class="w-1/1"
+              @blur="onBlBlur"
+              @change="onBlChange"
             >
               <el-option v-for="no in existingBlNos" :key="no" :label="no" :value="no" />
             </el-select>
@@ -111,6 +114,44 @@ const rules = {
 
 const closeGuard = useDirtyClose(() => formData.value)
 
+/**
+ * 提单号输入兜底（Element Plus 2.13.7）：点组件外部时 v-click-outside 同步把 expanded 置 false，
+ * 其 watch 在同一 flush 里清空 states.inputValue（useSelect.mjs:163-165），而 blur 是之后
+ * nextTick 才合成 emit 的（晚于清空）——所以 blur 里读 inputValue / DOM value 永远是空串。
+ * 且 el-select 没有对外 emit input-value-change / update:input-value（emits 只有
+ * update:modelValue / change / remove-tag / clear / visible-change / focus / blur / popup-scroll），
+ * 故改为「打字瞬间用原生 input 事件把草稿存进非响应式变量，失焦时读草稿写入」。
+ * 只在 blNo 还是空时写入：回车/点选项已选中的值不被后打的草稿覆盖；change 时清草稿防残留。
+ */
+const blSelectRef = ref()
+let blDraft = ''
+let blInputEl: HTMLInputElement | null = null
+const onBlInputEvt = (e: Event) => {
+  blDraft = String((e.target as HTMLInputElement | null)?.value ?? '').trim()
+}
+const onBlBlur = () => {
+  nextTick(() => {
+    if (blDraft && !formData.value.blNo) formData.value.blNo = blDraft
+    blDraft = ''
+  })
+}
+const onBlChange = () => {
+  blDraft = ''
+}
+const bindBlInput = () => {
+  const root: any = blSelectRef.value
+  const input: HTMLInputElement | null = root?.$el?.querySelector('input') ?? null
+  if (!input || input === blInputEl) return
+  unbindBlInput()
+  input.addEventListener('input', onBlInputEvt)
+  blInputEl = input
+}
+const unbindBlInput = () => {
+  blInputEl?.removeEventListener('input', onBlInputEvt)
+  blInputEl = null
+}
+onBeforeUnmount(unbindBlInput)
+
 function emptyForm(): ContainerFormState {
   return {
     blNo: null,
@@ -133,6 +174,8 @@ const open = (payload: { vesselId?: number; containers?: JscContainerVO[]; conta
   dialogVisible.value = true
   nextTick(() => {
     formRef.value?.resetFields()
+    bindBlInput()
+    blDraft = ''
     if (payload.container) {
       const c = payload.container
       formData.value = {
