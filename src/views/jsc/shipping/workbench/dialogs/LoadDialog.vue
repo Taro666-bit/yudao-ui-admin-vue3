@@ -3,7 +3,7 @@
   <Dialog
     v-model="dialogVisible"
     title="装柜"
-    width="1100px"
+    width="1280px"
     :before-close="closeGuard.beforeClose"
   >
     <!-- 顶部：该柜的海外仓、总容量、重量上限 -->
@@ -34,20 +34,20 @@
         </div>
         <el-input v-model="keyword" placeholder="供应商 / SKU" clearable class="mb-8px !w-220px" size="small" />
         <el-table :data="leftRows" border size="small" max-height="380">
-          <el-table-column label="采购单号" prop="purchaseOrderNo" width="150" show-overflow-tooltip />
-          <el-table-column label="供应商" prop="supplierName" min-width="110" show-overflow-tooltip />
-          <el-table-column label="SKU" prop="productSku" width="110" show-overflow-tooltip />
-          <el-table-column label="品名" prop="productName" min-width="120" show-overflow-tooltip />
-          <el-table-column label="待装柜数" width="90" align="right">
+          <el-table-column label="采购单号" prop="purchaseOrderNo" width="130" show-overflow-tooltip />
+          <el-table-column label="供应商" prop="supplierName" min-width="90" show-overflow-tooltip />
+          <el-table-column label="SKU" prop="productSku" width="100" show-overflow-tooltip />
+          <el-table-column label="品名" prop="productName" min-width="100" show-overflow-tooltip />
+          <el-table-column label="待装柜数" width="80" align="right">
             <template #default="{ row }">{{ formatNumber(row.waitLoadQty) }}</template>
           </el-table-column>
-          <el-table-column label="单件毛重" width="90" align="right">
+          <el-table-column label="单件毛重" width="85" align="right">
             <template #default="{ row }">{{ row.unitGrossWeight == null ? '未填' : formatNumber(row.unitGrossWeight) }}</template>
           </el-table-column>
-          <el-table-column label="单件体积" width="90" align="right">
+          <el-table-column label="单件体积" width="85" align="right">
             <template #default="{ row }">{{ formatNumber(row.unitVolume) }}</template>
           </el-table-column>
-          <el-table-column label="操作" width="70" align="center" fixed="right">
+          <el-table-column label="操作" width="64" align="center" fixed="right">
             <template #default="{ row }">
               <!-- 【加入】：本次装柜数默认 = 待装柜数，该行从左栏消失 -->
               <el-button link type="primary" @click="addToCart(row)">加入</el-button>
@@ -66,11 +66,11 @@
           <el-tag size="small" type="info">{{ cartRows.length }} 行 · 共 {{ formatNumber(cartTotalQty) }} 件</el-tag>
         </div>
         <el-table :data="cartRows" border size="small" max-height="380">
-          <el-table-column label="采购单号" prop="purchaseOrderNo" width="150" show-overflow-tooltip />
-          <el-table-column label="供应商" prop="supplierName" min-width="100" show-overflow-tooltip />
-          <el-table-column label="SKU" prop="productSku" width="100" show-overflow-tooltip />
-          <el-table-column label="品名" prop="productName" min-width="110" show-overflow-tooltip />
-          <el-table-column label="待装柜数" width="80" align="right">
+          <el-table-column label="采购单号" prop="purchaseOrderNo" width="130" show-overflow-tooltip />
+          <el-table-column label="供应商" prop="supplierName" min-width="90" show-overflow-tooltip />
+          <el-table-column label="SKU" prop="productSku" width="95" show-overflow-tooltip />
+          <el-table-column label="品名" prop="productName" min-width="90" show-overflow-tooltip />
+          <el-table-column label="待装柜数" width="78" align="right">
             <template #default="{ row }">{{ formatNumber(row.waitLoadQty) }}</template>
           </el-table-column>
           <el-table-column label="本次装柜数" width="150">
@@ -82,14 +82,16 @@
                 :precision="0"
                 :controls="false"
                 size="small"
-                :class="{ 'jsc-load-dialog__over': isOver(row) }"
+                :class="{ 'jsc-load-dialog__over': isOver(row) || isInvalidQty(row) }"
                 class="!w-1/1"
                 @change="recalc"
               />
               <div v-if="isOver(row)" class="text-12px leading-16px text-red-500">超过待装柜数 {{ formatNumber(limitOf(row)) }}</div>
+              <!-- 清空 / 0：拦【确定】，不会当成移出（要移出请点【移出】） -->
+              <div v-else-if="isInvalidQty(row)" class="text-12px leading-16px text-red-500">本次装柜数要大于 0</div>
             </template>
           </el-table-column>
-          <el-table-column label="行体积" width="95" align="right">
+          <el-table-column label="行体积" width="90" align="right">
             <!-- 商品没填外箱尺寸 → 按单件体积估算，标黄提示去商品页补（2026-12-03 v1.1） -->
             <template #default="{ row }">
               <el-tooltip v-if="rowVolume(row).estimated" content="没填外箱尺寸，体积是按单件体积估的；去商品页补外箱尺寸才是准确值" placement="top">
@@ -98,10 +100,10 @@
               <span v-else>{{ formatNumber(rowVolume(row).value) }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="行重量" width="85" align="right">
+          <el-table-column label="行重量" width="82" align="right">
             <template #default="{ row }">{{ rowWeight(row).missing ? '未填' : formatNumber(rowWeight(row).value) }}</template>
           </el-table-column>
-          <el-table-column label="操作" width="140" align="center" fixed="right">
+          <el-table-column label="操作" width="110" align="center" fixed="right">
             <template #default="{ row }">
               <!-- 【改行】：只对已出数 > 0 的行显示 -->
               <el-button
@@ -186,6 +188,7 @@ import {
   buildCartRows,
   buildLoadPayload,
   inCartRow,
+  isInvalidQty,
   removeCartRow,
   type LoadRow
 } from './loadCart'
@@ -238,7 +241,8 @@ const candidateCount = computed(() => poolRows.value.reduce((sum, r) => sum + (r
 /** 行上限 = 待装柜数 + 本柜原本次装柜数 */
 const limitOf = (row: LoadRow) => row.waitLoadQty + row.originPlanQty
 const isOver = (row: LoadRow) => (row.planQty ?? 0) > limitOf(row)
-const hasOver = computed(() => rows.value.some(isOver))
+/** 【确定】拦两类：单行超上限 / 右栏行数量无效（清空或 0，必须填数或点移出，避免被当成移出悄悄删明细） */
+const hasOver = computed(() => rows.value.some(isOver) || rows.value.some(isInvalidQty))
 /** 行体积 / 行重量：公式同后端（外箱优先，没外箱按单件估），见 loadCalc.ts */
 const rowVolume = (row: LoadRow) => calcVolume(row, row.planQty ?? 0)
 const rowWeight = (row: LoadRow) => calcWeight(row, row.planQty ?? 0)

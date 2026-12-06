@@ -5,7 +5,7 @@ declare const it: (name: string, fn: () => void) => void
 declare const expect: (value: any) => any
 
 import type { JscContainerDetailVO, JscLoadItemVO, JscWaitingCargoRowVO } from '@/api/jsc/shipping/container'
-import { addToCartRow, buildCartRows, buildLoadPayload, inCartRow, removeCartRow, type LoadRow } from './loadCart'
+import { addToCartRow, buildCartRows, buildLoadPayload, inCartRow, isInvalidQty, removeCartRow, type LoadRow } from './loadCart'
 
 // ======================== 夹具 ========================
 /** 候选行（waiting-list 返回，没装过） */
@@ -142,6 +142,21 @@ describe('addToCartRow / removeCartRow：加入进右栏、移出退回左栏', 
     expect(r.planQty).toBe(3)
   })
 
+  it('真实链路：已装 4 件 → 移出 → 再加入 → 还是 4 件（不是回填待装柜数 10）', () => {
+    const r = row({ loadItemId: 7, originPlanQty: 4, planQty: 4, waitLoadQty: 10 })
+    const rows = [r]
+    const removed: number[] = []
+    removeCartRow(rows, removed, r)
+    expect(r.planQty).toBe(0)
+    expect(inCartRow(r)).toBe(false)
+    addToCartRow(r)
+    expect(inCartRow(r)).toBe(true)
+    expect(r.planQty).toBe(4)
+    // 移出名单同步撤回（addToCart 的 .vue 侧逻辑）
+    removed.splice(removed.indexOf(7), 1)
+    expect(removed).toEqual([])
+  })
+
   it('③ 移出没有 loadItemId 的行 → 直接删掉（回到左栏候选），不进 removedLoadItemIds', () => {
     const rows = [row({ poItemId: 1 }), row({ poItemId: 2 })]
     const removed: number[] = []
@@ -174,6 +189,23 @@ describe('addToCartRow / removeCartRow：加入进右栏、移出退回左栏', 
   })
 })
 
+// ======================== 数量无效（清空 / 0） ========================
+describe('isInvalidQty：右栏行清空 / 0 = 无效数量，拦【确定】不当移出', () => {
+  it('右栏行 planQty 为 0 / null → 无效；左栏行（没加入）不算', () => {
+    expect(isInvalidQty(row({ poItemId: 101, loadItemId: 7, planQty: 0 }))).toBe(true)
+    expect(isInvalidQty(row({ poItemId: 101, loadItemId: 7 }))).toBe(true)
+    expect(isInvalidQty(row({ poItemId: 101, planQty: 0 }))).toBe(false)
+    expect(isInvalidQty(row({ poItemId: 101, loadItemId: 7, planQty: 4 }))).toBe(false)
+  })
+
+  it('移出退回左栏的已装行 planQty = 0 不算无效（不能永远禁【确定】）', () => {
+    const r = row({ poItemId: 101, loadItemId: 7, originPlanQty: 4, planQty: 4 })
+    const removed: number[] = []
+    removeCartRow([r], removed, r)
+    expect(isInvalidQty(r)).toBe(false)
+  })
+})
+
 // ======================== 提交（④） ========================
 describe('buildLoadPayload：items 只含右栏里本次装柜数 > 0 的行', () => {
   const cont = container([])
@@ -196,11 +228,14 @@ describe('buildLoadPayload：items 只含右栏里本次装柜数 > 0 的行', (
     expect(payload.force).toBe(false)
   })
 
-  it('右栏行把本次装柜数改成 0（已装行）= 移出，进 removedLoadItemIds、不进 items', () => {
-    const r = row({ poItemId: 101, loadItemId: 7, planQty: 0 })
-    const payload = buildLoadPayload(cont, [r], [], ADJUST, false)
+  it('已装行把本次装柜数改成 0 / 清空 → 不进 items 也不进 removedLoadItemIds（由 hasOver 拦【确定】，要移出请点【移出】）', () => {
+    const zero = row({ poItemId: 101, loadItemId: 7, planQty: 0 })
+    const empty = row({ poItemId: 102, loadItemId: 8 })
+    const payload = buildLoadPayload(cont, [zero, empty], [], ADJUST, false)
     expect(payload.items).toEqual([])
-    expect(payload.removedLoadItemIds).toEqual([7])
+    expect(payload.removedLoadItemIds).toEqual([])
+    expect(isInvalidQty(zero)).toBe(true)
+    expect(isInvalidQty(empty)).toBe(true)
   })
 
   it('force / adjustRows 透传，readyDate null → undefined', () => {
@@ -212,9 +247,8 @@ describe('buildLoadPayload：items 只含右栏里本次装柜数 > 0 的行', (
     expect(payload.items).toEqual([{ loadItemId: undefined, poItemId: 101, planQty: 6 }])
   })
 
-  it('removedLoadItemIds 去重（移出登记 + planQty = 0 兜底重复不重复提交）', () => {
-    const r = row({ poItemId: 101, loadItemId: 7, planQty: 0 })
-    const payload = buildLoadPayload(cont, [r], [7], ADJUST, false)
-    expect(payload.removedLoadItemIds).toEqual([7])
+  it('removedLoadItemIds 去重（移出重复登记只提交一次）', () => {
+    const payload = buildLoadPayload(cont, [], [7, 7, 8], ADJUST, false)
+    expect(payload.removedLoadItemIds).toEqual([7, 8])
   })
 })

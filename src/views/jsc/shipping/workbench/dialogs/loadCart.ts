@@ -35,26 +35,31 @@ export type LoadRow = JscPackParams & {
   added?: boolean
   /** 已装行被【移出】→ 退回左栏（loadItemId 保留，提交后端才真删明细）；重新【加入】时清除 */
   removed?: boolean
+  /** 已装行【移出】时暂存的本次装柜数；重新【加入】时恢复（不能存 originPlanQty，它被行上限 limitOf 用着） */
+  removedPlanQty?: number
 }
 
 /** 右栏判定：之前已装进本柜（loadItemId 有值）或本次点过【加入】，且没被移出 */
 export const inCartRow = (row: Pick<LoadRow, 'loadItemId' | 'added' | 'removed'>): boolean =>
   !row.removed && (row.loadItemId != null || row.added === true)
 
-/** 【加入】：该行进右栏，本次装柜数 = 待装柜数（已有 > 0 的数不覆盖）；移出过的行重新加入 */
+/** 【加入】：该行进右栏；移出过的行恢复移出前的数（原装 4 回来还是 4，不是回填待装柜数 10） */
 export const addToCartRow = (row: LoadRow): void => {
   row.added = true
   row.removed = undefined
-  row.planQty = (row.planQty ?? 0) > 0 ? row.planQty : row.waitLoadQty
+  const restore = row.removedPlanQty ?? 0
+  row.planQty = restore > 0 ? restore : (row.planQty ?? 0) > 0 ? row.planQty : row.waitLoadQty
+  row.removedPlanQty = undefined
 }
 
 /**
- * 【移出】：把该行退回左栏。之前已装进本柜（loadItemId 有值）→ 不删行，planQty 归零 + 标 removed
- * （提交时进 removedLoadItemIds，后端才真删明细）；本次才加进来的 → 直接从数据里删掉。
+ * 【移出】：把该行退回左栏。之前已装进本柜（loadItemId 有值）→ 不删行，planQty 归零 + 标 removed，
+ * 原数暂存 removedPlanQty（提交时进 removedLoadItemIds，后端才真删明细）；本次才加进来的 → 直接从数据里删掉。
  */
 export const removeCartRow = (rows: LoadRow[], removedLoadItemIds: number[], row: LoadRow): void => {
   if (row.loadItemId != null) {
     if (!removedLoadItemIds.includes(row.loadItemId)) removedLoadItemIds.push(row.loadItemId)
+    row.removedPlanQty = row.planQty ?? 0
     row.planQty = 0
     row.added = undefined
     row.removed = true
@@ -63,6 +68,10 @@ export const removeCartRow = (rows: LoadRow[], removedLoadItemIds: number[], row
   const i = rows.indexOf(row)
   if (i >= 0) rows.splice(i, 1)
 }
+
+/** 右栏行数量无效（清空 / 0 / 负数）：输入框标红 + 禁【确定】；不会被当成移出、不进 items */
+export const isInvalidQty = (row: LoadRow): boolean =>
+  inCartRow(row) && (row.planQty == null || row.planQty <= 0)
 
 /** 已装行（loadItems 里的）→ 弹窗行：初始只在右栏（added = true） */
 export const fromLoadItem = (i: JscLoadItemVO): LoadRow => ({
@@ -145,7 +154,7 @@ export const buildCartRows = (container: JscContainerDetailVO, waiting: JscWaiti
   return merged
 }
 
-/** 提交参数：items 只含右栏里本次装柜数 > 0 的行（左栏候选不进）；移出 = removedLoadItemIds（已装行本次装柜数改成 0 也算移出） */
+/** 提交参数：items 只含右栏里本次装柜数 > 0 的行（左栏候选不进）；removedLoadItemIds 只收显式点【移出】登记的 —— 右栏行清空 / 改成 0 是无效数量，由 hasOver 拦【确定】，不再兜底成移出（避免清空就悄悄删明细） */
 export const buildLoadPayload = (
   container: JscContainerDetailVO,
   rows: LoadRow[],
@@ -157,12 +166,7 @@ export const buildLoadPayload = (
   items: rows
     .filter((r) => inCartRow(r) && (r.planQty ?? 0) > 0)
     .map((r) => ({ loadItemId: r.loadItemId, poItemId: r.poItemId, planQty: r.planQty })),
-  removedLoadItemIds: [
-    ...new Set([
-      ...removedLoadItemIds,
-      ...rows.filter((r) => r.loadItemId && inCartRow(r) && (r.planQty ?? 0) === 0).map((r) => r.loadItemId!)
-    ])
-  ],
+  removedLoadItemIds: [...new Set(removedLoadItemIds)],
   adjustRows: adjustRows.map(({ poItemId, newShippedQty, readyDate }) => ({
     poItemId,
     newShippedQty,
