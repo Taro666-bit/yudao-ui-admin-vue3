@@ -97,7 +97,7 @@
             <span>已用体积</span>
             <span>
               <b>{{ formatNumber(calc.volumeUsed) }}</b> / {{ formatNumber(calc.volumeLimit) }} m³
-              <el-tag :type="calc.volumeOver ? 'danger' : 'info'" size="small" class="ml-4px">{{ formatPercent(calc.volumePercent) }}</el-tag>
+              <el-tag :type="calc.volumeOver ? 'danger' : 'info'" size="small" class="ml-4px !text-12px">{{ formatPercent(calc.volumePercent) }}</el-tag>
             </span>
           </div>
           <el-progress
@@ -112,7 +112,7 @@
             <span>已用重量</span>
             <span>
               <b>{{ formatNumber(calc.weightUsed) }}</b> / {{ formatNumber(calc.weightLimit) }} kg
-              <el-tag :type="calc.weightOver ? 'danger' : 'info'" size="small" class="ml-4px">{{ formatPercent(calc.weightPercent) }}</el-tag>
+              <el-tag :type="calc.weightOver ? 'danger' : 'info'" size="small" class="ml-4px !text-12px">{{ formatPercent(calc.weightPercent) }}</el-tag>
             </span>
           </div>
           <el-progress
@@ -142,17 +142,14 @@
       <div class="mb-8px text-12px text-gray-400">待装柜 {{ formatNumber(candidateCount) }} 件 · 只列目的仓 = 本柜仓、待装柜数 &gt; 0 的行</div>
       <div class="jsc-load-dialog__cards">
         <div v-for="row in leftRows" :key="row.poItemId" class="jsc-load-dialog__card">
-          <div class="flex items-start justify-between gap-8px">
-            <div class="min-w-0 flex-1">
-              <div class="truncate text-14px font-500">{{ row.productName }}</div>
-              <div class="mt-2px truncate text-12px text-gray-500">{{ row.productSku }} · {{ row.supplierName }}</div>
-              <div class="mt-4px truncate text-12px text-gray-400">{{ row.purchaseOrderNo }}</div>
-            </div>
+          <div class="flex items-center justify-between gap-8px">
+            <div class="min-w-0 flex-1 truncate text-14px font-500">{{ row.productName }}</div>
             <el-button type="primary" size="small" plain class="flex-shrink-0" @click="addToCart(row)">加入</el-button>
           </div>
-          <div class="mt-8px flex gap-x-12px text-12px text-gray-600">
+          <div class="mt-2px truncate text-12px text-gray-500">{{ row.productSku }} · {{ row.supplierName }} · {{ row.purchaseOrderNo }}</div>
+          <div class="mt-4px flex gap-x-12px text-12px text-gray-600">
             <span>待装 <b>{{ formatNumber(row.waitLoadQty) }}</b></span>
-            <span>单件 {{ row.unitGrossWeight == null ? '未填毛重' : formatNumber(row.unitGrossWeight) + ' kg' }}</span>
+            <span>{{ row.unitGrossWeight == null ? '未填毛重' : formatNumber(row.unitGrossWeight) + ' kg' }}</span>
             <span>{{ formatNumber(row.unitVolume) }} m³</span>
           </div>
         </div>
@@ -426,9 +423,9 @@ defineExpose({ open })
 /* 候选货卡片网格：自适应列宽，超过 6 张容器内滚动 */
 .jsc-load-dialog__cards {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
   gap: 10px;
-  max-height: 260px;
+  max-height: 240px;
   overflow-y: auto;
 }
 
