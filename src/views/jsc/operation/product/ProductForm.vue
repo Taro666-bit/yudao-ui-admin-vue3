@@ -84,7 +84,7 @@
         <ProductSupplierSubTable v-model="formData.suppliers" prop-prefix="_readonlySuppliers" disabled />
       </div>
 
-      <!-- 二、报关字段：运营、采购、物流都能改（HS 编码到换算系数） -->
+      <!-- 二、报关字段：运营、采购、物流都能改 -->
       <div class="form-section">
         <div class="mb-10px font-bold">报关字段</div>
         <el-row :gutter="16">
@@ -111,12 +111,9 @@
                   :value="item.code"
                 />
               </el-select>
-              <!-- 手填的新编码：有 jsc:hs-code:create 的人才能勾“同时加入 HS 档案”（第 15 批 ⑤-2） -->
-              <div v-if="isNewHs && canEditCustoms && canCreateHs" class="w-full">
-                <el-checkbox v-model="formData.addToHsArchive" size="small">同时加入 HS 档案</el-checkbox>
-              </div>
-              <div v-else-if="isNewHs" class="w-full text-12px leading-18px text-gray-400">
-                这个编码不在 HS 档案里，保存会被拦；请联系有「HS 编码」新建权限的同事先加进档案
+              <!-- 手填的新编码：v1.13 起商品弹窗不再提供“加入 HS 档案”入口，提示去导入 -->
+              <div v-if="isNewHs" class="w-full text-12px text-gray-500">
+                档案里没有这个编码，请联系管理员在【基础数据 → HS 编码】导入
               </div>
             </el-form-item>
           </el-col>
@@ -174,11 +171,6 @@
               <el-input v-model="formData.englishName" :disabled="!canEditCustoms" maxlength="200" placeholder="报关单、发票用" />
             </el-form-item>
           </el-col>
-          <el-col :span="6">
-            <el-form-item label="换算系数" prop="convertFactor">
-              <el-input-number v-model="formData.convertFactor" :disabled="!canEditCustoms" :min="0" :precision="6" :controls="false" placeholder="采购与报关单位不同才用" class="!w-1/1" />
-            </el-form-item>
-          </el-col>
         </el-row>
       </div>
 
@@ -212,7 +204,7 @@ import ProductSupplierSubTable from './ProductSupplierSubTable.vue'
  * 商品 新建 / 编辑弹窗。
  * 新建（2026-12-03 v1.1 Taro 定）：有些品公司已经很熟，不用再经运营提交走选品，运营主管、采购、总经理、超管直接建；
  *   持 jsc:product:create 才能新建；SKU 系统按"分类编码 + 流水"生成，来源 MANUAL。
- * 编辑字段组权限（03 3.3）：jsc:product:update 改全部；jsc:product:update-customs-field 只能改报关字段（HS 编码到换算系数）。
+ * 编辑字段组权限（03 3.3）：jsc:product:update 改全部；jsc:product:update-customs-field 只能改报关字段。
  */
 defineOptions({ name: 'JscProductForm' })
 
@@ -220,8 +212,6 @@ const message = useMessage()
 
 const canEditBase = hasPermission(['jsc:product:update'])
 const canEditCustoms = canEditBase || hasPermission(['jsc:product:update-customs-field'])
-/** 手填新 HS 编码时要不要建 HS 档案，另看这个标识 */
-const canCreateHs = hasPermission(['jsc:hs-code:create'])
 
 const dialogVisible = ref(false)
 const dialogTitle = ref('编辑商品')
@@ -232,11 +222,10 @@ const formLoading = ref(false)
 const canEditBaseNow = computed(() => isCreate.value || canEditBase)
 const formRef = ref()
 
-/** 弹窗里的表单：比后端 VO 多一个 addToHsArchive（手填新编码时勾“同时加入 HS 档案”）；suppliers 子表必传（整体替换语义） */
+/** 弹窗里的表单：suppliers 子表必传（整体替换语义） */
 type ProductForm = Omit<ProductApi.JscProductVO, 'certs' | 'suppliers'> & {
   certs: ProductApi.JscProductCertVO[]
   suppliers: ProductApi.JscProductSupplierVO[]
-  addToHsArchive?: boolean
 }
 
 const defaultFormData = (): ProductForm => ({
@@ -264,10 +253,8 @@ const defaultFormData = (): ProductForm => ({
   inspectionCategories: '',
   needInspection: undefined,
   englishName: '',
-  convertFactor: undefined,
   certs: [],
-  suppliers: [],
-  addToHsArchive: false
+  suppliers: []
 })
 const formData = ref<ProductForm>(defaultFormData())
 const closeGuard = useDirtyClose(() => formData.value)
@@ -277,16 +264,8 @@ const formRules = reactive({
   categoryId: [{ required: true, message: '分类不能为空', trigger: 'change' }],
   length: [{ required: true, message: '单件长不能为空', trigger: 'change' }],
   width: [{ required: true, message: '单件宽不能为空', trigger: 'change' }],
-  height: [{ required: true, message: '单件高不能为空', trigger: 'change' }],
+  height: [{ required: true, message: '单件高不能为空', trigger: 'change' }]
   // 每箱装数 03 写“否，默认 1”：不设必填，清空了提交按 1 存
-  // 换算系数可选（第 16 批 #3）：填了必须 > 0（和后端一致）
-  convertFactor: [
-    {
-      validator: (_rule: any, value: number | undefined, callback: (error?: Error) => void) =>
-        value != null && value <= 0 ? callback(new Error('换算系数必须大于 0')) : callback(),
-      trigger: 'change'
-    }
-  ]
 })
 
 /** 单件体积（立方米）= 单件长×宽×高÷1,000,000；三个数都填了就实时显示，否则显示后端存的值 */
@@ -373,24 +352,13 @@ defineExpose({ open })
 
 const emit = defineEmits(['success'])
 const submitForm = async () => {
-  // 新建：持 create 权限打开的，全部字段都要校验；编辑：按字段组权限校验
-  const valid = canEditBaseNow.value
-    ? await formRef.value.validate().catch(() => false)
-    : await formRef.value.validateField('convertFactor').catch(() => false)
+  // 新建：持 create 权限打开的，全部字段都要校验；只改报关字段的人：换算系数砍掉后报关字段没有校验规则（申报要素、法定计量单位、英文品名都不强制），跳过校验
+  const valid = canEditBaseNow.value ? await formRef.value.validate().catch(() => false) : true
   if (!valid) return
   formLoading.value = true
   try {
-    const { addToHsArchive, ...vo } = formData.value
+    const vo = { ...formData.value }
     if (vo.packQty == null) vo.packQty = 1
-    // 手填的新编码 + 勾了“同时加入 HS 档案”：先把编码加进档案
-    if ((isCreate.value || canEditCustoms) && canCreateHs && addToHsArchive && isNewHs.value && vo.hsCode) {
-      await HsCodeApi.createHsCode({
-        code: vo.hsCode,
-        name: vo.name,
-        declElements: vo.declElements,
-        legalUnit: vo.legalUnit
-      })
-    }
     const hsCode = vo.hsCode ?? ''
     if (isCreate.value) {
       await ProductApi.createProduct({ ...(vo as ProductApi.JscProductVO), hsCode })
@@ -398,15 +366,14 @@ const submitForm = async () => {
       await ProductApi.updateProduct({ ...(vo as ProductApi.JscProductVO), hsCode })
     } else {
       // 整组回传、没改的传原值（第 16 批 #5）：null = 不动；清空 HS、英文品名传空串。
-      // 净重、毛重、每箱装数不传（这个接口不清它们）；换算系数清空 = 传 null = 不动，要清走普通 /update
+      // 净重、毛重、每箱装数不传（这个接口不清它们）
       await ProductApi.updateProductCustomsField({
         id: vo.id!,
         hsCode,
         declElements: vo.declElements,
         legalUnit: vo.legalUnit,
         needInspection: vo.needInspection ?? null,
-        englishName: vo.englishName,
-        convertFactor: vo.convertFactor
+        englishName: vo.englishName
       })
     }
     message.success('保存成功')

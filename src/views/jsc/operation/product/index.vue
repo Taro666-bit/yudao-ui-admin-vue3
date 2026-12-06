@@ -72,9 +72,6 @@
         <el-button type="primary" plain @click="productImportRef?.open()" v-hasPermi="['jsc:product:import']">
           <Icon icon="ep:upload" class="mr-5px" /> 导入
         </el-button>
-        <el-button type="primary" plain @click="hsImportRef?.open()" v-hasPermi="['jsc:hs-code:import']">
-          <Icon icon="ep:upload" class="mr-5px" /> 导入 HS 编码
-        </el-button>
         <el-button type="primary" plain :loading="exportLoading" @click="handleExport" v-hasPermi="['jsc:product:export']">
           <Icon icon="ep:download" class="mr-5px" /> 导出
         </el-button>
@@ -212,21 +209,12 @@
     :importer="ProductApi.importProduct"
     @success="getList"
   />
-  <!-- 导入 HS 编码（HS 编码档案） -->
-  <JscImportDialog
-    ref="hsImportRef"
-    title="导入 HS 编码"
-    templateName="HS编码导入模板.xlsx"
-    :get-template="HsCodeApi.getHsCodeImportTemplate"
-    :importer="HsCodeApi.importHsCode"
-  />
 </template>
 
 <script setup lang="ts">
 import { useRoute } from 'vue-router'
 import download from '@/utils/download'
 import * as ProductApi from '@/api/jsc/basedata/product'
-import * as HsCodeApi from '@/api/jsc/basedata/hs-code'
 import { JSC_PAGE_SIZE } from '@/api/jsc/common/constants'
 import ProductForm from './ProductForm.vue'
 import SelectionDetail from '../selection/SelectionDetail.vue'
@@ -326,7 +314,6 @@ const resetQuery = () => {
 const formRef = ref()
 const selectionDetailRef = ref<InstanceType<typeof SelectionDetail>>()
 const productImportRef = ref<InstanceType<typeof JscImportDialog>>()
-const hsImportRef = ref<InstanceType<typeof JscImportDialog>>()
 const openForm = (id?: number) => {
   formRef.value.open(id)
 }

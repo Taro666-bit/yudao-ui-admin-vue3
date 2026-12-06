@@ -9,9 +9,6 @@
         <el-descriptions-item label="品名">{{ product.name || '-' }}</el-descriptions-item>
         <el-descriptions-item label="分类">{{ product.categoryName || '-' }}</el-descriptions-item>
         <el-descriptions-item label="来源">{{ sourceLabel }}</el-descriptions-item>
-        <el-descriptions-item label="换算系数">{{
-          fmtNum(product.convertFactor, 6)
-        }}</el-descriptions-item>
         <el-descriptions-item label="资料完整度">{{
           product.dataComplete == null ? '-' : product.dataComplete ? '齐全' : '缺项'
         }}</el-descriptions-item>

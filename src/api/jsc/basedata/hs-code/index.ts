@@ -1,8 +1,8 @@
 import request from '@/config/axios'
 import type { JscImportResultVO } from '@/api/jsc/common/import'
 
-/** HS 编码档案（04 表 13 jsc_hs_code；不单独占菜单，导入入口在「商品」页）
- *  接口挂在后端 JscProductController 下，路径是 /jsc/product/hs-code/*（与后端逐条比对过，2026-11-29）
+/** HS 编码档案（04 表 13 jsc_hs_code；v1.13 起在【基础数据】→「HS 编码」独立页面维护）
+ *  接口仍挂在后端 JscProductController 下，路径 /jsc/product/hs-code/*（与后端逐条比对过，2026-11-29）
  */
 export interface JscHsCodeVO {
   id?: number
@@ -27,7 +27,7 @@ export const getHsCode = (id: number): Promise<JscHsCodeVO> => {
   return request.get({ url: '/jsc/product/hs-code/get', params: { id } })
 }
 
-// 新增 HS 编码（商品上手填新编码并勾“同时加入 HS 档案”时调用）
+// 新增 HS 编码（v1.13 起前端不再调用：商品弹窗勾“同时加入 HS 档案”已砍掉，新码一律走导入）
 export const createHsCode = (data: JscHsCodeVO): Promise<number> => {
   return request.post({ url: '/jsc/product/hs-code/create', data })
 }
@@ -40,4 +40,19 @@ export const getHsCodeImportTemplate = () => {
 // 导入 HS 编码
 export const importHsCode = (data: FormData): Promise<JscImportResultVO> => {
   return request.upload({ url: '/jsc/product/hs-code/import', data })
+}
+
+// 档案页分页（v1.13，权限 jsc:hs-code:query；商品弹窗下拉仍走 getHsCodePage）
+export const getHsCodeArchivePage = (params: PageParam & Record<string, any>) => {
+  return request.get<PageResult<JscHsCodeVO[]>>({ url: '/jsc/product/hs-code/page-archive', params })
+}
+
+// 删除 HS 编码（有商品引用时后端拒绝）
+export const deleteHsCode = (id: number) => {
+  return request.delete({ url: '/jsc/product/hs-code/delete', params: { id } })
+}
+
+// 只改备注（v1.13：档案 6 列只导不编，页面上只有备注能改）
+export const updateHsCodeRemark = (data: { id: number; remark?: string }) => {
+  return request.put({ url: '/jsc/product/hs-code/update-remark', data })
 }
