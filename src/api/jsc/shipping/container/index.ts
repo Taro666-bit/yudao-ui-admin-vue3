@@ -19,7 +19,6 @@ export interface JscContainerFormVO {
 /** 派柜信息入参（§3.3 set-dispatch） */
 export interface JscDispatchFormVO {
   containerId: number
-  version: number
   dispatchTime?: string | null
   dispatchPlace?: string | null
   driverPhone?: string | null

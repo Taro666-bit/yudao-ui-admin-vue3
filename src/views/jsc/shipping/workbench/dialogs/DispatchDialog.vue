@@ -74,7 +74,7 @@ const formData = ref<ContainerApi.JscDispatchFormVO>(emptyForm())
 const closeGuard = useDirtyClose(() => formData.value)
 
 function emptyForm(): ContainerApi.JscDispatchFormVO {
-  return { containerId: 0, version: 0, dispatchTime: null, dispatchPlace: null, driverPhone: null, driverPlate: null, containerNo: null, vgmWeight: null }
+  return { containerId: 0, dispatchTime: null, dispatchPlace: null, driverPhone: null, driverPlate: null, containerNo: null, vgmWeight: null }
 }
 
 /** 截 VGM 快到了黄、过了红（只提醒） */
@@ -98,7 +98,6 @@ const open = (payload: { container: JscContainerDetailVO; vgmDeadline?: string |
   vgmDeadline.value = payload.vgmDeadline ?? null
   formData.value = {
     containerId: c.id,
-    version: c.version,
     dispatchTime: c.dispatchTime ?? null,
     dispatchPlace: c.dispatchPlace ?? null,
     driverPhone: c.driverPhone ?? null,
