@@ -1,10 +1,10 @@
 <template>
   <!-- 装柜清单（柜内供应商块的【复制清单】；03「装柜清单弹窗」）：预览 + 【复制】；发给供应商，不记“已发送” -->
+  <!-- 受控 visible，不传 trigger，否则同一次 click 被 trigger 二次消费导致 200ms 自关 -->
   <el-popover
     :visible="visible"
     placement="left"
     :width="620"
-    trigger="click"
     @update:visible="(v: boolean) => (visible = v)"
   >
     <template #reference>
@@ -30,6 +30,7 @@ import { formatLoadingList, useCopyText } from '../textFormat'
 /**
  * 装柜清单（一个柜子 × 一个供应商 = 一份）：整柜的完整装柜顺序表 + “贵司”标注。
  * 点击触发，点外面关；【复制】走 useClipboard（legacy：内网 http 下也复制得了）。
+ * 受控 visible，不传 trigger，否则同一次 click 被 trigger 二次消费导致 200ms 自关。
  */
 defineOptions({ name: 'JscLoadingListPopover' })
 
