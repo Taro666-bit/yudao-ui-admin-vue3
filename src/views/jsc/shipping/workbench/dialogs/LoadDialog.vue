@@ -1,13 +1,13 @@
 <template>
-  <!-- 装柜弹窗（左右两栏购物车式，1100px；03「装柜弹窗」）：左栏候选货点【加入】进右栏，右栏可改本次装柜数 / 移出；load-calc 实时；超容量红 + 【返回修改】【仍然要装】 -->
+  <!-- 装柜弹窗（上下结构，1020px；03「装柜弹窗」）：上「本次装柜」全宽表格 + 体积/重量进度条（用户最终要看的），下「候选货」卡片点【加入】进表格，可改本次装柜数 / 移出；load-calc 实时；超容量红 + 【返回修改】【仍然要装】 -->
   <Dialog
     v-model="dialogVisible"
     title="装柜"
-    width="1280px"
+    width="1020px"
     :before-close="closeGuard.beforeClose"
   >
-    <!-- 顶部：该柜的海外仓、总容量、重量上限 -->
-    <div class="mb-12px flex flex-wrap items-center gap-x-24px gap-y-6px text-14px">
+    <!-- 顶部：该柜的海外仓、柜号、总容量、重量上限 -->
+    <div class="mb-12px flex flex-wrap items-center gap-x-24px gap-y-6px border-b border-gray-100 pb-12px text-14px">
       <span>海外仓：<b>{{ container?.warehouseName || '-' }}</b></span>
       <span>柜号：<b>{{ container?.containerNo || '待定' }}</b></span>
       <span>总容量：<b>{{ formatNumber(container?.capacityVolume) }}</b> m³</span>
@@ -24,124 +24,140 @@
       :title="overTitle"
     />
 
-    <!-- 主体：左右两栏（1fr 1fr），左栏候选货 / 右栏本次装柜，各一个表 -->
-    <div class="jsc-load-dialog__panels">
-      <!-- 左栏：候选货（只列目的仓 = 本柜仓、待装柜数 > 0 的行；已进右栏的行消失） -->
-      <div>
-        <div class="mb-8px flex items-center justify-between gap-8px">
-          <b class="text-14px">候选货</b>
-          <span class="text-12px text-gray-400">待装柜 {{ formatNumber(candidateCount) }} 件 · 只列目的仓 = 本柜仓、待装柜数 &gt; 0 的行</span>
-        </div>
-        <el-input v-model="keyword" placeholder="供应商 / SKU" clearable class="mb-8px !w-220px" size="small" />
-        <el-table :data="leftRows" border size="small" max-height="380">
-          <el-table-column label="采购单号" prop="purchaseOrderNo" width="130" show-overflow-tooltip />
-          <el-table-column label="供应商" prop="supplierName" min-width="90" show-overflow-tooltip />
-          <el-table-column label="SKU" prop="productSku" width="100" show-overflow-tooltip />
-          <el-table-column label="品名" prop="productName" min-width="100" show-overflow-tooltip />
-          <el-table-column label="待装柜数" width="80" align="right">
-            <template #default="{ row }">{{ formatNumber(row.waitLoadQty) }}</template>
-          </el-table-column>
-          <el-table-column label="单件毛重" width="85" align="right">
-            <template #default="{ row }">{{ row.unitGrossWeight == null ? '未填' : formatNumber(row.unitGrossWeight) }}</template>
-          </el-table-column>
-          <el-table-column label="单件体积" width="85" align="right">
-            <template #default="{ row }">{{ formatNumber(row.unitVolume) }}</template>
-          </el-table-column>
-          <el-table-column label="操作" width="64" align="center" fixed="right">
-            <template #default="{ row }">
-              <!-- 【加入】：本次装柜数默认 = 待装柜数，该行从左栏消失 -->
-              <el-button link type="primary" @click="addToCart(row)">加入</el-button>
-            </template>
-          </el-table-column>
-          <template #empty>
-            <span class="text-13px text-gray-500">{{ leftEmptyText }}</span>
-          </template>
-        </el-table>
+    <!-- 区块一：本次装柜（全宽表格；初始只有已装进本柜的行；加入 / 移出都在这里改） -->
+    <div class="jsc-load-dialog__panel">
+      <div class="mb-8px flex items-center justify-between gap-8px">
+        <b class="text-15px">本次装柜</b>
+        <el-tag size="small" type="info">{{ cartRows.length }} 行 · 共 {{ formatNumber(cartTotalQty) }} 件</el-tag>
       </div>
-
-      <!-- 右栏：本次装柜（初始只有已装进本柜的行；加入 / 移出都在这里改） -->
-      <div>
-        <div class="mb-8px flex items-center justify-between gap-8px">
-          <b class="text-14px">本次装柜</b>
-          <el-tag size="small" type="info">{{ cartRows.length }} 行 · 共 {{ formatNumber(cartTotalQty) }} 件</el-tag>
-        </div>
-        <el-table :data="cartRows" border size="small" max-height="380">
-          <el-table-column label="采购单号" prop="purchaseOrderNo" width="130" show-overflow-tooltip />
-          <el-table-column label="供应商" prop="supplierName" min-width="90" show-overflow-tooltip />
-          <el-table-column label="SKU" prop="productSku" width="95" show-overflow-tooltip />
-          <el-table-column label="品名" prop="productName" min-width="90" show-overflow-tooltip />
-          <el-table-column label="待装柜数" width="78" align="right">
-            <template #default="{ row }">{{ formatNumber(row.waitLoadQty) }}</template>
-          </el-table-column>
-          <el-table-column label="本次装柜数" width="150">
-            <!-- 单行本次装柜数 > 待装柜数（含本柜原本次装柜数）→ 红、拦 -->
-            <template #default="{ row }">
-              <el-input-number
-                v-model="row.planQty"
-                :min="0"
-                :precision="0"
-                :controls="false"
-                size="small"
-                :class="{ 'jsc-load-dialog__over': isOver(row) || isInvalidQty(row) }"
-                class="!w-1/1"
-                @change="recalc"
-              />
-              <div v-if="isOver(row)" class="text-12px leading-16px text-red-500">超过待装柜数 {{ formatNumber(limitOf(row)) }}</div>
-              <!-- 清空 / 0：拦【确定】，不会当成移出（要移出请点【移出】） -->
-              <div v-else-if="isInvalidQty(row)" class="text-12px leading-16px text-red-500">本次装柜数要大于 0</div>
-            </template>
-          </el-table-column>
-          <el-table-column label="行体积" width="90" align="right">
-            <!-- 商品没填外箱尺寸 → 按单件体积估算，标黄提示去商品页补（2026-12-03 v1.1） -->
-            <template #default="{ row }">
-              <el-tooltip v-if="rowVolume(row).estimated" content="没填外箱尺寸，体积是按单件体积估的；去商品页补外箱尺寸才是准确值" placement="top">
-                <span class="text-orange-500">{{ formatNumber(rowVolume(row).value) }}≈</span>
-              </el-tooltip>
-              <span v-else>{{ formatNumber(rowVolume(row).value) }}</span>
-            </template>
-          </el-table-column>
-          <el-table-column label="行重量" width="82" align="right">
-            <template #default="{ row }">{{ rowWeight(row).missing ? '未填' : formatNumber(rowWeight(row).value) }}</template>
-          </el-table-column>
-          <el-table-column label="操作" width="110" align="center" fixed="right">
-            <template #default="{ row }">
-              <!-- 【改行】：只对已出数 > 0 的行显示 -->
-              <el-button
-                v-if="row.shippedQty > 0"
-                link
-                type="primary"
-                @click="openAdjust(row)"
-                v-hasPermi="['jsc:container:adjust-row']"
-              >
-                改行
-              </el-button>
-              <!-- 【移出】：右栏所有行都能移（有 loadItemId 的行退回左栏并登记移出；本次才加的行直接删） -->
-              <el-button link type="danger" @click="removeRow(row)">移出</el-button>
-            </template>
-          </el-table-column>
-          <template #empty>
-            <span class="text-13px text-gray-500">点左栏【加入】把货放进这个柜</span>
+      <el-table :data="cartRows" border size="small" max-height="320">
+        <el-table-column label="SKU" prop="productSku" width="110" show-overflow-tooltip />
+        <el-table-column label="品名" prop="productName" min-width="140" show-overflow-tooltip />
+        <el-table-column label="采购单号" prop="purchaseOrderNo" width="130" show-overflow-tooltip />
+        <el-table-column label="待装柜数" width="90" align="right">
+          <template #default="{ row }">{{ formatNumber(row.waitLoadQty) }}</template>
+        </el-table-column>
+        <el-table-column label="本次装柜数" width="170">
+          <!-- 单行本次装柜数 > 待装柜数（含本柜原本次装柜数）→ 红、拦 -->
+          <template #default="{ row }">
+            <el-input-number
+              v-model="row.planQty"
+              :min="0"
+              :precision="0"
+              :controls="false"
+              size="small"
+              :class="{ 'jsc-load-dialog__over': isOver(row) || isInvalidQty(row) }"
+              class="!w-1/1"
+              @change="recalc"
+            />
+            <div v-if="isOver(row)" class="text-12px leading-16px text-red-500">超过待装柜数 {{ formatNumber(limitOf(row)) }}</div>
+            <!-- 清空 / 0：拦【确定】，不会当成移出（要移出请点【移出】） -->
+            <div v-else-if="isInvalidQty(row)" class="text-12px leading-16px text-red-500">本次装柜数要大于 0</div>
           </template>
-        </el-table>
+        </el-table-column>
+        <el-table-column label="行体积" width="100" align="right">
+          <!-- 商品没填外箱尺寸 → 按单件体积估算，标黄提示去商品页补（2026-12-03 v1.1） -->
+          <template #default="{ row }">
+            <el-tooltip v-if="rowVolume(row).estimated" content="没填外箱尺寸，体积是按单件体积估的；去商品页补外箱尺寸才是准确值" placement="top">
+              <span class="text-orange-500">{{ formatNumber(rowVolume(row).value) }}≈</span>
+            </el-tooltip>
+            <span v-else>{{ formatNumber(rowVolume(row).value) }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="行重量" width="95" align="right">
+          <template #default="{ row }">{{ rowWeight(row).missing ? '未填' : formatNumber(rowWeight(row).value) }}</template>
+        </el-table-column>
+        <el-table-column label="操作" width="120" align="center">
+          <template #default="{ row }">
+            <!-- 【改行】：只对已出数 > 0 的行显示 -->
+            <el-button
+              v-if="row.shippedQty > 0"
+              link
+              type="primary"
+              @click="openAdjust(row)"
+              v-hasPermi="['jsc:container:adjust-row']"
+            >
+              改行
+            </el-button>
+            <!-- 【移出】：所有行都能移（有 loadItemId 的行退回候选区并登记移出；本次才加的行直接删） -->
+            <el-button link type="danger" @click="removeRow(row)">移出</el-button>
+          </template>
+        </el-table-column>
+        <template #empty>
+          <span class="text-13px text-gray-500">点下方【加入】把货放进这个柜</span>
+        </template>
+      </el-table>
+    </div>
+
+    <!-- 体积 / 重量进度条（实时，紧贴本次装柜下方）：条封顶 100%，右侧文字显示真实百分比 -->
+    <div v-if="calc" class="mt-12px">
+      <div class="grid grid-cols-2 gap-x-24px">
+        <div>
+          <div class="mb-4px flex items-center justify-between gap-8px text-14px" :class="{ 'text-red-500': calc.volumeOver }">
+            <span>已用体积</span>
+            <span>
+              <b>{{ formatNumber(calc.volumeUsed) }}</b> / {{ formatNumber(calc.volumeLimit) }} m³
+              <el-tag :type="calc.volumeOver ? 'danger' : 'info'" size="small" class="ml-4px">{{ formatPercent(calc.volumePercent) }}</el-tag>
+            </span>
+          </div>
+          <el-progress
+            :percentage="Math.min(100, calc.volumePercent)"
+            :show-text="false"
+            :stroke-width="8"
+            :status="calc.volumeOver ? 'exception' : undefined"
+          />
+        </div>
+        <div>
+          <div class="mb-4px flex items-center justify-between gap-8px text-14px" :class="{ 'text-red-500': calc.weightOver }">
+            <span>已用重量</span>
+            <span>
+              <b>{{ formatNumber(calc.weightUsed) }}</b> / {{ formatNumber(calc.weightLimit) }} kg
+              <el-tag :type="calc.weightOver ? 'danger' : 'info'" size="small" class="ml-4px">{{ formatPercent(calc.weightPercent) }}</el-tag>
+            </span>
+          </div>
+          <el-progress
+            :percentage="Math.min(100, calc.weightPercent)"
+            :show-text="false"
+            :stroke-width="8"
+            :status="calc.weightOver ? 'exception' : undefined"
+          />
+        </div>
+      </div>
+      <div class="mt-4px flex flex-wrap gap-x-24px text-12px">
+        <span v-if="calc.missingGrossCount" class="text-gray-400">
+          有 {{ calc.missingGrossCount }} 行没填毛重，未校验重量
+        </span>
+        <span v-if="calc.estimatedVolumeCount" class="text-orange-500">
+          有 {{ calc.estimatedVolumeCount }} 行商品没填外箱尺寸，体积是估算的（去商品页补外箱尺寸才是准确值）
+        </span>
       </div>
     </div>
 
-    <!-- 底部实时：已用体积 / 总容量、已用重量 / 重量上限，带百分比 -->
-    <div class="mt-12px flex flex-wrap items-center gap-x-24px gap-y-6px text-14px">
-      <span :class="{ 'text-red-500': calc?.volumeOver }">
-        已用体积 <b>{{ formatNumber(calc?.volumeUsed) }}</b> / {{ formatNumber(calc?.volumeLimit) }} m³
-        <el-tag v-if="calc" :type="calc.volumeOver ? 'danger' : 'info'" size="small" class="ml-4px">{{ formatPercent(calc.volumePercent) }}</el-tag>
-      </span>
-      <span :class="{ 'text-red-500': calc?.weightOver }">
-        已用重量 <b>{{ formatNumber(calc?.weightUsed) }}</b> / {{ formatNumber(calc?.weightLimit) }} kg
-        <el-tag v-if="calc" :type="calc.weightOver ? 'danger' : 'info'" size="small" class="ml-4px">{{ formatPercent(calc.weightPercent) }}</el-tag>
-      </span>
-      <span v-if="calc?.missingGrossCount" class="text-12px text-gray-400">
-        有 {{ calc.missingGrossCount }} 行没填毛重，未校验重量
-      </span>
-      <span v-if="calc?.estimatedVolumeCount" class="text-12px text-orange-500">
-        有 {{ calc.estimatedVolumeCount }} 行商品没填外箱尺寸，体积是估算的（去商品页补外箱尺寸才是准确值）
-      </span>
+    <!-- 区块二：候选货（卡片式；只列目的仓 = 本柜仓、待装柜数 > 0 的行；已进表格的行消失） -->
+    <div class="jsc-load-dialog__panel mt-12px">
+      <div class="mb-4px flex items-center justify-between gap-8px">
+        <b class="text-15px">候选货</b>
+        <el-input v-model="keyword" placeholder="搜 SKU / 品名 / 供应商" clearable size="small" class="!w-240px" />
+      </div>
+      <div class="mb-8px text-12px text-gray-400">待装柜 {{ formatNumber(candidateCount) }} 件 · 只列目的仓 = 本柜仓、待装柜数 &gt; 0 的行</div>
+      <div class="jsc-load-dialog__cards">
+        <div v-for="row in leftRows" :key="row.poItemId" class="jsc-load-dialog__card">
+          <div class="flex items-start justify-between gap-8px">
+            <div class="min-w-0 flex-1">
+              <div class="truncate text-14px font-500">{{ row.productName }}</div>
+              <div class="mt-2px truncate text-12px text-gray-500">{{ row.productSku }} · {{ row.supplierName }}</div>
+              <div class="mt-4px truncate text-12px text-gray-400">{{ row.purchaseOrderNo }}</div>
+            </div>
+            <el-button type="primary" size="small" plain class="flex-shrink-0" @click="addToCart(row)">加入</el-button>
+          </div>
+          <div class="mt-8px flex gap-x-12px text-12px text-gray-600">
+            <span>待装 <b>{{ formatNumber(row.waitLoadQty) }}</b></span>
+            <span>单件 {{ row.unitGrossWeight == null ? '未填毛重' : formatNumber(row.unitGrossWeight) + ' kg' }}</span>
+            <span>{{ formatNumber(row.unitVolume) }} m³</span>
+          </div>
+        </div>
+        <div v-if="!leftRows.length" class="jsc-load-dialog__empty text-13px text-gray-500">{{ leftEmptyText }}</div>
+      </div>
     </div>
 
     <template #footer>
@@ -194,8 +210,8 @@ import {
 } from './loadCart'
 
 /**
- * 装柜弹窗（03 页签②；仅待装柜状态）。左右两栏先选后装：左栏候选货点【加入】进右栏（本次装柜数 = 待装柜数），
- * 右栏可改本次装柜数、可移出；超容量 / 超重量：【确定】→ 第一次弹【返回修改】【仍然要装】→ 仍然要装 force = true 放行。
+ * 装柜弹窗（03 页签②；仅待装柜状态）。上下结构先选后装：下方候选货卡片点【加入】进上方表格（本次装柜数 = 待装柜数），
+ * 表格里可改本次装柜数、可移出；超容量 / 超重量：【确定】→ 第一次弹【返回修改】【仍然要装】→ 仍然要装 force = true 放行。
  * 截单冻结：【装柜】按钮已置灰；弹窗里点【确定】被拦（后端 LOAD_SI_FROZEN，force 也不能绕）。
  */
 defineOptions({ name: 'JscLoadDialog' })
@@ -220,19 +236,18 @@ const removedIds = ref<number[]>([])
 
 const closeGuard = useDirtyClose(() => ({ rows: rows.value, removedIds: removedIds.value }))
 
-/** 左栏候选 = 没进右栏的行（含移出退回的），再按供应商 / SKU 过滤 */
+/** 候选区 = 没进表格的行（含移出退回的），再按 SKU / 品名 / 供应商过滤 */
 const poolRows = computed(() => rows.value.filter((r) => !inCartRow(r)))
 const leftRows = computed(() => {
   const kw = keyword.value.trim().toLowerCase()
   if (!kw) return poolRows.value
-  return poolRows.value.filter(
-    (r) =>
-      (r.supplierName || '').toLowerCase().includes(kw) || (r.productSku || '').toLowerCase().includes(kw)
+  return poolRows.value.filter((r) =>
+    [r.productSku, r.productName, r.supplierName].some((s) => (s || '').toLowerCase().includes(kw))
   )
 })
-/** 左栏空态：仓里真没货 vs 都加到右栏了 */
-const leftEmptyText = computed(() => (poolRows.value.length ? '都加到右栏了' : '这个仓没有等装柜的货'))
-/** 右栏 = 已装进本柜 + 本次点【加入】的行 */
+/** 候选区空态：仓里真没货 vs 都加到表格了 */
+const leftEmptyText = computed(() => (poolRows.value.length ? '都加到上面了' : '这个仓没有等装柜的货'))
+/** 表格 = 已装进本柜 + 本次点【加入】的行 */
 const cartRows = computed(() => rows.value.filter(inCartRow))
 const cartTotalQty = computed(() => cartRows.value.reduce((sum, r) => sum + (r.planQty ?? 0), 0))
 /** 左栏标题的待装柜件数（过滤前的候选行合计） */
@@ -400,11 +415,39 @@ defineExpose({ open })
 </script>
 
 <style lang="scss" scoped>
-/* 左右两栏：左栏候选货 / 右栏本次装柜 */
-.jsc-load-dialog__panels {
+/* 区块面板：本次装柜 / 候选货 各一个，有边界感 */
+.jsc-load-dialog__panel {
+  padding: 12px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 6px;
+  background: var(--el-fill-color-lighter);
+}
+
+/* 候选货卡片网格：自适应列宽，超过 6 张容器内滚动 */
+.jsc-load-dialog__cards {
   display: grid;
-  gap: 12px;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 10px;
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+/* 候选货卡片 */
+.jsc-load-dialog__card {
+  padding: 10px 12px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 6px;
+  background: var(--el-bg-color);
+  &:hover {
+    border-color: var(--el-color-primary);
+  }
+}
+
+/* 候选区空态：在卡片网格里居中 */
+.jsc-load-dialog__empty {
+  grid-column: 1 / -1;
+  padding: 24px 0;
+  text-align: center;
 }
 
 /* 本次装柜数超过待装柜数：输入框标红 */
