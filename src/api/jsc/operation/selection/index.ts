@@ -124,6 +124,31 @@ export const submitSelection = (data: {
   return request.post({ url: '/jsc/selection/submit', data })
 }
 
+// 编辑选品记录（审批前，提交人本人）：body = 提交 body + id；状态不对 / 不是本人由后端拦
+export const updateSelection = (data: {
+  id: number
+  projectId: number
+  name: string
+  categoryId: number
+  length: number
+  width: number
+  height: number
+  refPurchasePrice?: number
+  estSalePrice?: number
+  shopId?: number
+  calcSource?: 'AUTO' | 'MANUAL'
+  grossMargin?: number
+  roi?: number
+  profitFileUrl?: string
+  hasOuterPack?: boolean
+  boxLength?: number
+  boxWidth?: number
+  boxHeight?: number
+  boxGrossWeight?: number
+}): Promise<boolean> => {
+  return request.put({ url: '/jsc/selection/update', data })
+}
+
 // 主管审批：通过
 export const approveSelectionByLeader = (data: { id: number }) => {
   return request.put({ url: '/jsc/selection/approve-leader', data })

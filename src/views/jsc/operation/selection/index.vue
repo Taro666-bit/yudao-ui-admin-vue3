@@ -138,6 +138,19 @@
       <el-table-column label="操作" width="170" align="center" fixed="right">
         <template #default="{ row }">
           <el-button link type="primary" @click="openDetail(row.id, 'view')">查看</el-button>
+          <!-- 【编辑】审批前（待主管 / 待采购），提交人本人改这条选品记录；通过 / 未通过不能改 -->
+          <el-button
+            v-if="
+              (row.status === 'WAIT_LEADER' || row.status === 'WAIT_PURCHASER') &&
+              row.submitterId === currentUserId
+            "
+            link
+            type="primary"
+            @click="openEdit(row.id)"
+            v-hasPermi="['jsc:selection:submit']"
+          >
+            编辑
+          </el-button>
           <!-- 【审批】只在这行的状态对应的级别上出现：待主管审批 → 主管审批；待采购审批 → 采购审批 -->
           <el-button
             v-if="tab === 'waitApprove' && row.status === 'WAIT_LEADER'"
@@ -157,7 +170,7 @@
           >
             审批
           </el-button>
-          <!-- 【查看商品】→ 页内弹窗（商品编辑弹窗，按权限决定能改哪些；不跳路由、左侧菜单不动，2026-12-03 v1.1） -->
+          <!-- 【查看商品】→ 页内只读详情弹窗（只看不改；审批通过且有 productId 才显示，2026-12-05 改） -->
           <el-button
             v-if="row.status === 'APPROVED' && row.productId"
             link
@@ -185,24 +198,25 @@
     />
   </ContentWrap>
 
-  <!-- 提交选品弹窗 -->
+  <!-- 提交 / 编辑选品弹窗 -->
   <SelectionForm ref="formRef" @success="refresh" />
   <!-- 查看 / 主管审批 / 采购审批弹窗 -->
   <SelectionDetail ref="detailRef" @success="refresh" />
-  <!-- 查看商品弹窗（商品编辑弹窗，按权限决定能改哪些；页内弹、不跳路由） -->
-  <ProductForm ref="productFormRef" />
+  <!-- 商品只读详情弹窗 -->
+  <ProductDetail ref="productDetailRef" />
 </template>
 
 <script setup lang="ts">
 import { useRoute } from 'vue-router'
 import { dateFormatter } from '@/utils/formatTime'
+import { useUserStore } from '@/store/modules/user'
 import * as UserApi from '@/api/system/user'
 import * as SelectionApi from '@/api/jsc/operation/selection'
 import { JSC_PAGE_SIZE } from '@/api/jsc/common/constants'
 import { hasPermission } from '@/directives/permission/hasPermi'
 import SelectionForm from './SelectionForm.vue'
 import SelectionDetail from './SelectionDetail.vue'
-import ProductForm from '../product/ProductForm.vue'
+import ProductDetail from '../product/ProductDetail.vue'
 import ArchiveSelect from '@/views/jsc/components/ArchiveSelect.vue'
 import JscNumberCard from '@/views/jsc/components/JscNumberCard.vue'
 import JscStatusTag from '@/views/jsc/components/JscStatusTag.vue'
@@ -298,14 +312,21 @@ const resetQuery = () => {
 
 const formRef = ref<InstanceType<typeof SelectionForm>>()
 const detailRef = ref<InstanceType<typeof SelectionDetail>>()
-const productFormRef = ref<InstanceType<typeof ProductForm>>()
+const productDetailRef = ref<InstanceType<typeof ProductDetail>>()
+/** 当前登录人：审批前提交人本人才能点【编辑】 */
+const currentUserId = useUserStore().getUser.id
 const openDetail = (id: number, mode: 'view' | 'leader' | 'purchaser') => {
   detailRef.value?.open(id, mode)
 }
 
-/** 【查看商品】→ 页内弹窗（商品编辑弹窗），不跳路由、左侧菜单不动 */
+/** 【编辑】→ 提交弹窗的编辑模式（回填后保存走 updateSelection） */
+const openEdit = (id: number) => {
+  formRef.value?.open(id)
+}
+
+/** 【查看商品】→ 页内只读详情弹窗，不跳路由 */
 const openProduct = (productId: number) => {
-  productFormRef.value?.open(productId)
+  productDetailRef.value?.open(productId)
 }
 
 onMounted(async () => {

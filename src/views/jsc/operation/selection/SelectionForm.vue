@@ -2,7 +2,7 @@
   <!-- 提交选品（表单弹窗 860px，标签在上方）：品名、项目、分类、长宽高必填；店铺、两个价、比率、附件可空 -->
   <Dialog
     v-model="dialogVisible"
-    title="提交选品"
+    :title="dialogTitle"
     width="860px"
     :before-close="closeGuard.beforeClose"
   >
@@ -303,6 +303,7 @@
 <script setup lang="ts">
 import * as SelectionApi from '@/api/jsc/operation/selection'
 import * as BaseParamApi from '@/api/jsc/basedata/base-param'
+import * as ShopApi from '@/api/jsc/basedata/shop'
 import type { JscShopVO } from '@/api/jsc/basedata/shop'
 import { DICT_TYPE, getDictLabel } from '@/utils/dict'
 import OuterPackFields from '@/views/jsc/components/OuterPackFields.vue'
@@ -316,6 +317,9 @@ defineOptions({ name: 'JscSelectionForm' })
 const message = useMessage()
 
 const dialogVisible = ref(false)
+const dialogTitle = ref('提交选品')
+/** 编辑模式：open(id) 传了 id = 改这条选品记录（审批前，提交人本人） */
+const editId = ref<number | undefined>(undefined)
 const formLoading = ref(false)
 const formRef = ref()
 
@@ -403,10 +407,12 @@ const onResultChange = () => {
   profit.syncFields(formData.value.grossMargin ?? null, formData.value.roi ?? null)
 }
 
-/** 项目改了：店铺要重选（只列本项目的店铺） */
+/** 项目改了：店铺要重选（只列本项目的店铺）。编辑回填期间不触发（projectId / shopId 是一起回填的） */
+const restoring = ref(false)
 watch(
   () => formData.value.projectId,
   () => {
+    if (restoring.value) return
     if (formData.value.shopId) {
       formData.value.shopId = undefined
       profit.reset()
@@ -455,10 +461,65 @@ const profitHint = computed(() => {
   return '选了目标店铺、填齐长宽高和两个价，毛利率和回报率自动算；不选店铺就手填。'
 })
 
-/** 打开弹窗 */
-const open = () => {
+/** 打开弹窗：不传 id = 新建提交；传 id = 编辑选品记录（回填后重算一次利润，不解析 paramSnapshot） */
+const open = async (id?: number) => {
+  editId.value = id
+  dialogTitle.value = id == null ? '提交选品' : '编辑选品记录'
   dialogVisible.value = true
   resetForm()
+  if (id == null) return
+  formLoading.value = true
+  restoring.value = true
+  try {
+    const data = await SelectionApi.getSelection(id)
+    formData.value = {
+      projectId: data.projectId,
+      name: data.name,
+      categoryId: data.categoryId,
+      length: data.length ?? undefined,
+      width: data.width ?? undefined,
+      height: data.height ?? undefined,
+      hasOuterPack: data.hasOuterPack ?? undefined,
+      boxLength: data.boxLength ?? undefined,
+      boxWidth: data.boxWidth ?? undefined,
+      boxHeight: data.boxHeight ?? undefined,
+      boxGrossWeight: data.boxGrossWeight ?? undefined,
+      shopId: data.shopId ?? undefined,
+      refPurchasePrice: data.refPurchasePrice ?? undefined,
+      estSalePrice: data.estSalePrice ?? undefined,
+      grossMargin: data.grossMargin ?? undefined,
+      roi: data.roi ?? undefined,
+      profitFileUrl: data.profitFileUrl || ''
+    }
+    closeGuard.reset()
+    // 编辑时店铺标签（国家 · 平台 · 汇率）要显示：按 shopId 捞店铺记录（失败不挡编辑）
+    if (formData.value.shopId) {
+      ShopApi.getShop(formData.value.shopId)
+        .then((shop) => {
+          selectedShop.value = shop
+          if (shop.countryCode && shop.platformCode && formData.value.projectId) {
+            return BaseParamApi.getProfitParam({
+              projectId: formData.value.projectId,
+              countryCode: shop.countryCode,
+              platformCode: shop.platformCode
+            })
+          }
+          return null
+        })
+        .then((param) => {
+          if (param) shopCurrency.value = param.currency || ''
+        })
+        .catch(() => {})
+    }
+    // 编辑回填：记录里的毛利率 / 回报率已在框里；有店铺就重算一次让「利润核算」明细区显出来。
+    // 手填（MANUAL / 没店铺）时不跑接口，明细不显是对的（记录里也只有两个率有值）。
+    if (formData.value.shopId) {
+      scheduleCalc()
+    }
+  } finally {
+    restoring.value = false
+    formLoading.value = false
+  }
 }
 defineExpose({ open })
 
@@ -468,7 +529,7 @@ const submitForm = async () => {
   if (!valid) return
   formLoading.value = true
   try {
-    await SelectionApi.submitSelection({
+    const payload = {
       projectId: formData.value.projectId!,
       name: formData.value.name,
       categoryId: formData.value.categoryId!,
@@ -495,8 +556,13 @@ const submitForm = async () => {
       grossMargin: formData.value.grossMargin ?? undefined,
       roi: formData.value.roi ?? undefined,
       profitFileUrl: formData.value.profitFileUrl || undefined
-    })
-    message.success('提交成功')
+    }
+    if (editId.value == null) {
+      await SelectionApi.submitSelection(payload)
+    } else {
+      await SelectionApi.updateSelection({ ...payload, id: editId.value })
+    }
+    message.success(editId.value == null ? '提交成功' : '保存成功')
     dialogVisible.value = false
     emit('success')
   } finally {
