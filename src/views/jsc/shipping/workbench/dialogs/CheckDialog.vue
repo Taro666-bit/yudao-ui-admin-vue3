@@ -92,6 +92,7 @@ import { JscSettleMethodEnum } from '@/api/jsc/purchase/order'
 import JscStatusTag from '@/views/jsc/components/JscStatusTag.vue'
 import { formatNumber } from '@/views/jsc/components/format'
 import { useDirtyClose } from '@/views/jsc/components/useDirtyClose'
+import { overLimit, overLimitText } from './checkLimit'
 
 /** 核对弹窗里的一行 */
 type CheckRow = Pick<
@@ -101,6 +102,8 @@ type CheckRow = Pick<
   | 'productSku'
   | 'productName'
   | 'planQty'
+  | 'actualQty'
+  | 'confirmed'
   | 'waitLoadQty'
   | 'qty'
   | 'supplierId'
@@ -109,7 +112,7 @@ type CheckRow = Pick<
   | 'settleMethod'
   | 'needInspection'
   | 'ledgerQty'
-> & { actualQty: number | null; diffReason: string | null }
+> & { actualQty: number | null; lastActualQty: number | null; diffReason: string | null }
 
 /** 核对 / 重新核对（03；同一个弹窗）：实装数人工填；少装 / 多装的差量由后端算 */
 defineOptions({ name: 'JscCheckDialog' })
@@ -152,10 +155,9 @@ const settleMethodText = (method?: string | null) =>
 const diffState = (row: CheckRow): boolean | null =>
   row.actualQty == null ? null : row.actualQty !== row.planQty
 
-/** 多装上限：实装数 ≤ 本次装柜数 + 该行待装柜数（未关闭行）。已关闭行例外由后端校验（前端没有 closed 字段，不拦） */
-const limitOf = (row: CheckRow) => row.planQty + row.waitLoadQty
-const overLimit = (row: CheckRow) => row.actualQty != null && row.waitLoadQty > 0 && row.actualQty > limitOf(row)
-const overLimitText = (row: CheckRow) => `实装数超过本次装柜数 + 待装柜数 ${formatNumber(limitOf(row))}`
+/**
+ * 多装上限（2026-12-06 v1.10）：见 ./checkLimit.ts（基线 = 重新核对用上次实装数 / 首次核对用本次装柜数，上限 = 基线 + 待装柜数）
+ */
 const hasOverLimit = computed(() => rows.value.some(overLimit))
 
 const actualClass = (row: CheckRow) => ({
@@ -186,6 +188,9 @@ const open = (payload: { container: JscContainerDetailVO; isRecheck: boolean }) 
       productSku: i.productSku,
       productName: i.productName,
       planQty: i.planQty,
+      // 打开时点上一次的实装数（首次核对为空）：既做重新核对的预填值，也做多装上限的基线（v1.10）
+      lastActualQty: i.confirmed ? i.actualQty ?? null : null,
+      confirmed: i.confirmed,
       waitLoadQty: i.waitLoadQty,
       qty: i.qty,
       supplierId: i.supplierId,
@@ -223,6 +228,7 @@ const submitForm = async () => {
     }
     const result = isRecheck.value ? await ContainerApi.recheck(req) : await ContainerApi.confirmCheck(req)
     dialogVisible.value = false
+    // 响应行 diffQty = actual − 本次装柜数（后端 load 行口径），不是“本次基线差”：重核不变时它非 0、能如实提示
     const diffCount = result.rows.filter((r) => r.diffQty !== 0).length
     const lines = [isRecheck.value ? '重新核对已保存' : '核对完成，柜子状态 = 待出运']
     if (diffCount) lines.push(`${diffCount} 行和本次装柜数不一致`)

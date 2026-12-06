@@ -74,13 +74,13 @@ export interface JscLoadItemVO extends JscPackParams {
   supplierSort: number
   planQty: number
   actualQty?: number | null
-  /** actual − plan；核对后恒 0 */
+  /** actual − plan（核对差，累计口径；2026-12-06 v1.10 起核对后 plan_qty 不动，此值不再恒 0） */
   diffQty?: number | null
   diffReason?: string | null
   confirmed: boolean
   declareQty?: number | null
   declareSiId?: number | null
-  /** 这一行最近一次核对的 diff_qty；没核对 → null。非 0 红 / 0 绿 / null 黄 */
+  /** 页面“比对结果”用：后端从 load 行 diffQty 取（= actual − plan）；没核对 → null。非 0 红 / 0 绿 / null 黄 */
   lastCheckDiffQty?: number | null
   qty: number
   shippedQty: number
