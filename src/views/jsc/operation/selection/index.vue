@@ -66,11 +66,15 @@
           />
         </el-select>
       </el-form-item>
-      <!-- 自审通过标记：只对运营主管、总经理、超管可见、可筛选（03） -->
-      <el-form-item v-if="canSeeSelfApproved" label="是否自审通过" prop="selfApproved">
-        <el-select v-model="queryParams.selfApproved" placeholder="请选择" clearable class="!w-240px">
-          <el-option label="是" :value="true" />
-          <el-option label="否" :value="false" />
+      <!-- 当前步骤选项自动跟 statusMap.selection 走（v1.17 六态） -->
+      <el-form-item label="当前步骤" prop="status">
+        <el-select v-model="queryParams.status" placeholder="请选择" clearable class="!w-240px">
+          <el-option
+            v-for="(item, key) in JSC_STATUS_MAP.selection"
+            :key="key"
+            :label="item[1]"
+            :value="key"
+          />
         </el-select>
       </el-form-item>
       <el-form-item label="提交时间" prop="submitTime">
@@ -118,12 +122,6 @@
           <JscStatusTag domain="selection" :value="row.status" />
         </template>
       </el-table-column>
-      <el-table-column v-if="canSeeSelfApproved" label="自审通过" width="170" align="center">
-        <template #default="{ row }">
-          <el-tag v-if="row.selfApproved" :disable-transitions="true">自审通过（无他人审批）</el-tag>
-          <span v-else>-</span>
-        </template>
-      </el-table-column>
       <el-table-column label="毛利率 / 资金回报率" width="150" align="center">
         <template #default="{ row }">
           {{ formatPercent(row.grossMargin) || '-' }} / {{ formatPercent(row.roi) || '-' }}
@@ -151,22 +149,17 @@
           >
             编辑
           </el-button>
-          <!-- 【审批】只在这行的状态对应的级别上出现：待主管审批 → 主管审批；待采购审批 → 采购审批 -->
+          <!-- 【审批】只在这行的状态对应的级别上出现：待主管审批 → 主管审批。
+               v1.17：提交人本人置灰（后端也会拦“不能审批自己提交的选品”）；
+               采购审批移到「选品审批」（采购 > 选品审批），本页不再出采购的审批按钮 -->
           <el-button
             v-if="tab === 'waitApprove' && row.status === 'WAIT_LEADER'"
             link
             type="primary"
+            :disabled="row.submitterId === currentUserId"
+            :title="row.submitterId === currentUserId ? '不能审批自己提交的选品' : undefined"
             @click="openDetail(row.id, 'leader')"
             v-hasPermi="['jsc:selection:approve-leader']"
-          >
-            审批
-          </el-button>
-          <el-button
-            v-if="tab === 'waitApprove' && row.status === 'WAIT_PURCHASER'"
-            link
-            type="primary"
-            @click="openDetail(row.id, 'purchaser')"
-            v-hasPermi="['jsc:selection:approve-purchaser']"
           >
             审批
           </el-button>
@@ -210,7 +203,7 @@
 
   <!-- 提交 / 编辑选品弹窗 -->
   <SelectionForm ref="formRef" @success="refresh" />
-  <!-- 查看 / 主管审批 / 采购审批弹窗 -->
+  <!-- 查看 / 主管审批弹窗 -->
   <SelectionDetail ref="detailRef" @success="refresh" />
   <!-- 商品只读详情弹窗 -->
   <ProductDetail ref="productDetailRef" />
@@ -247,8 +240,6 @@ const tab = ref<SelectionApi.JscSelectionTab>(
     ? 'waitApprove'
     : 'mine'
 )
-/** 自审通过标记只对持 approve-leader 的人可见、可筛选 */
-const canSeeSelfApproved = hasPermission(['jsc:selection:approve-leader'])
 /** 分类筛选的下拉要 jsc:category:query（采购、采购助理没有） */
 const canQueryCategory = hasPermission(['jsc:category:query'])
 /** 未通过记录的清理权：持采购审批权限的人可以删任何 REJECTED 的 */
@@ -268,7 +259,6 @@ const queryParams = reactive({
   categoryId: undefined as number | undefined,
   submitterId: undefined as number | undefined,
   status: undefined as string | undefined,
-  selfApproved: undefined as boolean | undefined,
   submitTime: undefined as string[] | undefined
 })
 const queryFormRef = ref()
@@ -326,7 +316,7 @@ const resetQuery = () => {
 const formRef = ref<InstanceType<typeof SelectionForm>>()
 const detailRef = ref<InstanceType<typeof SelectionDetail>>()
 const productDetailRef = ref<InstanceType<typeof ProductDetail>>()
-/** 当前登录人：审批前提交人本人才能点【编辑】 */
+/** 当前登录人：审批前提交人本人才能点【编辑】；审批按钮本人置灰 */
 const currentUserId = useUserStore().getUser.id
 const openDetail = (id: number, mode: 'view' | 'leader' | 'purchaser') => {
   detailRef.value?.open(id, mode)

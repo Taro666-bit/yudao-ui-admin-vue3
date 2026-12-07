@@ -15,11 +15,13 @@ type StatusItem = Record<string, [JscStatusTone, string]>
 export const JSC_STATUS_MAP = {
   // 档案启用 / 停用（CommonStatusEnum）：启用 = 默认色；停用 灰
   commonStatus: { 0: ['', '启用'], 1: ['info', '停用'] },
-  // 选品审批：待主管审批 黄；待采购审批 黄；已通过 绿；未通过 灰
+  // 选品审批（v1.17）：四级进行中 黄；已转正式商品 绿；未通过 灰
   selection: {
     WAIT_LEADER: ['warning', '待主管审批'],
     WAIT_PURCHASER: ['warning', '待采购审批'],
-    APPROVED: ['success', '已通过'],
+    WAIT_CONVERT: ['warning', '待转商品'],
+    WAIT_CONFIRM: ['warning', '待确认转商品'],
+    APPROVED: ['success', '已转正式商品'],
     REJECTED: ['info', '未通过']
   },
   // 补货申请：待审核 黄；已通过 绿；未通过 灰

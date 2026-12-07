@@ -1,5 +1,5 @@
 <template>
-  <!-- 选品记录弹窗（表单弹窗 720px）：查看（全部只读）/ 主管审批 / 采购审批（补供应商、HS 编码、是否商检） -->
+  <!-- 选品记录弹窗（表单弹窗 720px）：查看（全部只读）/ 主管审批 / 采购审批（只通过 / 不通过，不填商品信息） -->
   <Dialog
     v-model="dialogVisible"
     :title="dialogTitle"
@@ -219,72 +219,8 @@
         label-width="110px"
         class="mt-16px"
       >
-        <!-- ② 采购审批：供应商选填；HS 编码、是否商检必填 -->
-        <template v-if="mode === 'purchaser'">
-          <div class="mb-10px font-bold">补采购信息</div>
-          <el-row>
-            <el-col :span="24">
-              <el-form-item label="供应商" prop="supplierId">
-                <ArchiveSelect archive="supplier" v-model="formData.supplierId" plus-new />
-                <div class="w-full text-12px leading-18px text-gray-400">
-                  必填；就是该商品的默认供应商
-                </div>
-              </el-form-item>
-            </el-col>
-            <el-col :span="24">
-              <el-form-item label="参考不含税单价（元）" prop="refPrice">
-                <el-input-number
-                  v-model="formData.refPrice"
-                  :min="0.01"
-                  :precision="2"
-                  :controls="false"
-                  placeholder="默认取选品的参考采购到仓价，可改"
-                  class="!w-1/1"
-                />
-                <div class="w-full text-12px leading-18px text-gray-400">
-                  = 选品时填的参考采购到仓价，同为不含税；审批通过落到商品默认供货关系上
-                </div>
-              </el-form-item>
-            </el-col>
-            <el-col :span="24">
-              <el-form-item label="HS 编码" prop="hsCode">
-                <div class="w-full">
-                  <JscHsCodeSelect v-model="formData.hsCode" @change="onHsChange" />
-                  <!-- 手填的、档案里没有的编码：勾了就同时加进 HS 档案（由后端在审批通过时写） -->
-                  <el-checkbox
-                    v-if="isNewHs"
-                    v-model="formData.addToHsArchive"
-                    class="mt-4px"
-                    size="small"
-                  >
-                    同时加入 HS 档案
-                  </el-checkbox>
-                </div>
-              </el-form-item>
-            </el-col>
-            <el-col :span="24">
-              <el-form-item label="是否商检" prop="needInspection">
-                <el-radio-group
-                  :model-value="formData.needInspection ?? undefined"
-                  @update:model-value="setNeedInspection"
-                >
-                  <el-radio :value="true">是</el-radio>
-                  <el-radio :value="false">否</el-radio>
-                </el-radio-group>
-                <div class="w-full text-12px leading-18px text-gray-400"
-                  >选 HS 编码后按监管条件带出，可改</div
-                >
-              </el-form-item>
-            </el-col>
-            <!-- 外箱尺寸（2026-12-03 v1.1）：运营提交时填了就带出来，采购可以改；审批通过一起带到商品 -->
-            <!-- 组件自带「有无外包装」标题行 + 4 个 top 标签字段，外层不要再套左标签 form-item（会吃掉宽度、把组件顶进去） -->
-            <el-col :span="24">
-              <OuterPackFields :model="formData" :span="6" />
-            </el-col>
-          </el-row>
-        </template>
-
-        <!-- ③ 审批结论：通过 / 不通过（不通过必填原因） -->
+        <!-- ② 审批结论：通过 / 不通过（不通过必填原因）。v1.17：采购审批只做决定，
+             不再填供应商 / 参考价 / HS（转商品去采购页的【转为商品】） -->
         <div class="mb-10px font-bold">审批结论</div>
         <el-row>
           <el-col :span="24">
@@ -327,11 +263,7 @@
 import { formatDate } from '@/utils/formatTime'
 import { DICT_TYPE, getDictLabel } from '@/utils/dict'
 import * as SelectionApi from '@/api/jsc/operation/selection'
-import type { JscHsCodeVO } from '@/api/jsc/basedata/hs-code'
-import ArchiveSelect from '@/views/jsc/components/ArchiveSelect.vue'
-import JscHsCodeSelect from '@/views/jsc/components/JscHsCodeSelect.vue'
 import JscStatusTag from '@/views/jsc/components/JscStatusTag.vue'
-import OuterPackFields from '@/views/jsc/components/OuterPackFields.vue'
 import { useDirtyClose } from '@/views/jsc/components/useDirtyClose'
 import { formatAmount, formatNumber, formatPercent } from '@/views/jsc/components/format'
 
@@ -341,7 +273,7 @@ type DetailMode = 'view' | 'leader' | 'purchaser'
  * 选品记录弹窗：
  *   view       【查看】全部字段只读
  *   leader     【审批】主管级：看全部字段 → 通过 / 不通过（原因必填）
- *   purchaser  【审批】采购级：补供应商（选填）、HS 编码、是否商检 → 通过 / 不通过
+ *   purchaser  【审批】采购级：只做决定 → 通过 / 不通过（原因必填）；v1.17 起不填供应商 / HS / 参考价
  */
 defineOptions({ name: 'JscSelectionDetail' })
 
@@ -389,50 +321,13 @@ const fmtTrim = (v: unknown) => {
 }
 
 const defaultFormData = () => ({
-  supplierId: undefined as number | undefined,
-  refPrice: undefined as number | undefined,
-  hsCode: undefined as string | undefined,
-  needInspection: undefined as boolean | undefined,
-  addToHsArchive: false,
-  hasOuterPack: undefined as boolean | undefined,
-  boxLength: undefined as number | undefined,
-  boxWidth: undefined as number | undefined,
-  boxHeight: undefined as number | undefined,
-  boxGrossWeight: undefined as number | undefined,
   conclusion: undefined as 'approve' | 'reject' | undefined,
   reason: ''
 })
 const formData = ref(defaultFormData())
 const closeGuard = useDirtyClose(() => formData.value)
 
-/** HS 编码是手填的、档案里没有的 → 才显示“同时加入 HS 档案” */
-const isNewHs = ref(false)
-
 const formRules = computed(() => ({
-  ...(mode.value === 'purchaser'
-    ? {
-        supplierId: [{ required: true, message: '默认供应商不能为空', trigger: 'change' }],
-        refPrice: [
-          {
-            required: true,
-            validator: (_rule: any, value: number | undefined, callback: (error?: Error) => void) =>
-              value == null || value <= 0 ? callback(new Error('参考不含税单价必须大于 0')) : callback(),
-            trigger: 'change'
-          }
-        ],
-        hsCode: [{ required: true, message: 'HS 编码不能为空', trigger: 'change' }],
-        needInspection: [
-          {
-            validator: (
-              _rule: any,
-              value: boolean | undefined,
-              callback: (error?: Error) => void
-            ) => (value == null ? callback(new Error('是否商检不能为空')) : callback()),
-            trigger: 'change'
-          }
-        ]
-      }
-    : {}),
   conclusion: [{ required: true, message: '请选择通过或不通过', trigger: 'change' }],
   reason: [
     {
@@ -445,39 +340,15 @@ const formRules = computed(() => ({
   ]
 }))
 
-/** 选了档案里的编码：按监管条件带出“是否商检”的建议值（可改）；手填的新编码没有档案，自己选 */
-const onHsChange = (_code: string | undefined, record: JscHsCodeVO | undefined) => {
-  isNewHs.value = !!_code && !record
-  formData.value.addToHsArchive = false
-  formData.value.needInspection = record ? (record.suggestNeedInspection ?? undefined) : undefined
-}
-
-/** 单选组吐出来的是宽类型，这里收窄成 boolean */
-const setNeedInspection = (value: string | number | boolean | undefined) => {
-  formData.value.needInspection = value as boolean | undefined
-}
-
 /** 打开弹窗 */
 const open = async (id: number, openMode: DetailMode) => {
   mode.value = openMode
   dialogVisible.value = true
   formData.value = defaultFormData()
-  isNewHs.value = false
   formRef.value?.clearValidate()
   formLoading.value = true
   try {
     detail.value = await SelectionApi.getSelection(id)
-    // 采购审批：外箱尺寸带出运营提交时填的值（采购可以改；没填的保持空，非必填）
-    if (openMode === 'purchaser' && detail.value) {
-      const d = detail.value
-      // 参考不含税单价默认取选品的参考采购到仓价（v1.15：两者同口径，都是不含税到仓价）
-      formData.value.refPrice = d.refPurchasePrice ?? undefined
-      formData.value.hasOuterPack = d.hasOuterPack ?? undefined
-      formData.value.boxLength = d.boxLength ?? undefined
-      formData.value.boxWidth = d.boxWidth ?? undefined
-      formData.value.boxHeight = d.boxHeight ?? undefined
-      formData.value.boxGrossWeight = d.boxGrossWeight ?? undefined
-    }
     closeGuard.reset()
   } finally {
     formLoading.value = false
@@ -504,22 +375,8 @@ const submitForm = async () => {
       await SelectionApi.approveSelectionByLeader({ id })
       message.success('已通过')
     } else {
-      const f = formData.value
-      const noPack = f.hasOuterPack === false
-      await SelectionApi.approveSelectionByPurchaser({
-        id,
-        hsCode: f.hsCode!,
-        needInspection: f.needInspection!,
-        supplierId: f.supplierId!,
-        refPrice: f.refPrice!,
-        addToHsArchive: isNewHs.value && f.addToHsArchive,
-        // 外箱：没动过就不传（后端不动）；选了“无外包装”尺寸不传
-        hasOuterPack: f.hasOuterPack,
-        boxLength: noPack ? undefined : f.boxLength,
-        boxWidth: noPack ? undefined : f.boxWidth,
-        boxHeight: noPack ? undefined : f.boxHeight,
-        boxGrossWeight: noPack ? undefined : f.boxGrossWeight
-      })
+      // v1.17：采购审批通过只改状态（query 参数），商品信息去【转为商品】填
+      await SelectionApi.approveSelectionByPurchaser(id)
       message.success('已通过')
     }
     dialogVisible.value = false
