@@ -355,6 +355,18 @@ const submitForm = async () => {
   // 新建：持 create 权限打开的，全部字段都要校验；只改报关字段的人：换算系数砍掉后报关字段没有校验规则（申报要素、法定计量单位、英文品名都不强制），跳过校验
   const valid = canEditBaseNow.value ? await formRef.value.validate().catch(() => false) : true
   if (!valid) return
+  // v1.15：正式商品必须有默认供应商 + 参考不含税单价——能改基础字段的人保存时，供货供应商至少一行、且要有默认行
+  // （每行的参考不含税单价 > 0 由子表 rules 校验；这里只管“至少一行 + 有默认行”这两条跨行的）
+  if (canEditBaseNow.value) {
+    if (!formData.value.suppliers.length) {
+      message.warning('请至少添加一行供货供应商')
+      return
+    }
+    if (!formData.value.suppliers.some((item) => item.isDefault)) {
+      message.warning('请在供货供应商里指定一家默认供应商')
+      return
+    }
+  }
   formLoading.value = true
   try {
     const vo = { ...formData.value }

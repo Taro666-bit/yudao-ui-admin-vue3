@@ -159,12 +159,14 @@ export const rejectSelectionByLeader = (data: { id: number; reason: string }) =>
   return request.put({ url: '/jsc/selection/reject-leader', data })
 }
 
-// 采购审批：通过（hsCode、needInspection 必填；supplierId 选填；addToHsArchive 默认 false；外箱尺寸选填，传了覆盖提交值）
+// 采购审批：通过（hsCode、needInspection、supplierId、refPrice 必填——v1.15 正式商品必须有默认供应商 + 参考不含税单价；
+// addToHsArchive 默认 false；外箱尺寸选填，传了覆盖提交值）
 export const approveSelectionByPurchaser = (data: {
   id: number
   hsCode: string
   needInspection: boolean
-  supplierId?: number
+  supplierId: number
+  refPrice: number
   addToHsArchive?: boolean
   hasOuterPack?: boolean
   boxLength?: number

@@ -37,7 +37,13 @@
       </el-table-column>
       <el-table-column label="参考不含税单价（元）" min-width="150">
         <template #default="{ $index }">
-          <el-form-item :prop="`${propPrefix}.${$index}.refPrice`" label-width="0" class="!mb-0">
+          <!-- v1.15：只有默认行强制参考价 > 0（非默认供应商可以还没询价） -->
+          <el-form-item
+            :prop="`${propPrefix}.${$index}.refPrice`"
+            :rules="modelValue[$index].isDefault ? rules.refPrice : undefined"
+            label-width="0"
+            class="!mb-0"
+          >
             <el-input-number
               v-model="modelValue[$index].refPrice"
               :disabled="disabled"
@@ -106,7 +112,16 @@ const props = defineProps<{
 }>()
 
 const rules = {
-  supplierId: [{ required: true, message: '供应商不能为空', trigger: 'change' }]
+  supplierId: [{ required: true, message: '供应商不能为空', trigger: 'change' }],
+  // v1.15：参考不含税单价必填且 > 0（正式商品必须有默认供应商 + 参考不含税单价）
+  refPrice: [
+    {
+      required: true,
+      validator: (_rule: any, value: number | null | undefined, callback: (error?: Error) => void) =>
+        value == null || value <= 0 ? callback(new Error('参考不含税单价必须大于 0')) : callback(),
+      trigger: 'change'
+    }
+  ]
 }
 
 const add = () => {

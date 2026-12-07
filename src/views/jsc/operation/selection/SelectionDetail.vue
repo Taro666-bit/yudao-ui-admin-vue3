@@ -227,7 +227,22 @@
               <el-form-item label="供应商" prop="supplierId">
                 <ArchiveSelect archive="supplier" v-model="formData.supplierId" plus-new />
                 <div class="w-full text-12px leading-18px text-gray-400">
-                  选填；填了就是该商品的默认供应商
+                  必填；就是该商品的默认供应商
+                </div>
+              </el-form-item>
+            </el-col>
+            <el-col :span="24">
+              <el-form-item label="参考不含税单价（元）" prop="refPrice">
+                <el-input-number
+                  v-model="formData.refPrice"
+                  :min="0.01"
+                  :precision="2"
+                  :controls="false"
+                  placeholder="默认取选品的参考采购到仓价，可改"
+                  class="!w-1/1"
+                />
+                <div class="w-full text-12px leading-18px text-gray-400">
+                  = 选品时填的参考采购到仓价，同为不含税；审批通过落到商品默认供货关系上
                 </div>
               </el-form-item>
             </el-col>
@@ -375,6 +390,7 @@ const fmtTrim = (v: unknown) => {
 
 const defaultFormData = () => ({
   supplierId: undefined as number | undefined,
+  refPrice: undefined as number | undefined,
   hsCode: undefined as string | undefined,
   needInspection: undefined as boolean | undefined,
   addToHsArchive: false,
@@ -395,6 +411,15 @@ const isNewHs = ref(false)
 const formRules = computed(() => ({
   ...(mode.value === 'purchaser'
     ? {
+        supplierId: [{ required: true, message: '默认供应商不能为空', trigger: 'change' }],
+        refPrice: [
+          {
+            required: true,
+            validator: (_rule: any, value: number | undefined, callback: (error?: Error) => void) =>
+              value == null || value <= 0 ? callback(new Error('参考不含税单价必须大于 0')) : callback(),
+            trigger: 'change'
+          }
+        ],
         hsCode: [{ required: true, message: 'HS 编码不能为空', trigger: 'change' }],
         needInspection: [
           {
@@ -445,6 +470,8 @@ const open = async (id: number, openMode: DetailMode) => {
     // 采购审批：外箱尺寸带出运营提交时填的值（采购可以改；没填的保持空，非必填）
     if (openMode === 'purchaser' && detail.value) {
       const d = detail.value
+      // 参考不含税单价默认取选品的参考采购到仓价（v1.15：两者同口径，都是不含税到仓价）
+      formData.value.refPrice = d.refPurchasePrice ?? undefined
       formData.value.hasOuterPack = d.hasOuterPack ?? undefined
       formData.value.boxLength = d.boxLength ?? undefined
       formData.value.boxWidth = d.boxWidth ?? undefined
@@ -483,7 +510,8 @@ const submitForm = async () => {
         id,
         hsCode: f.hsCode!,
         needInspection: f.needInspection!,
-        supplierId: f.supplierId ?? undefined,
+        supplierId: f.supplierId!,
+        refPrice: f.refPrice!,
         addToHsArchive: isNewHs.value && f.addToHsArchive,
         // 外箱：没动过就不传（后端不动）；选了“无外包装”尺寸不传
         hasOuterPack: f.hasOuterPack,
