@@ -75,3 +75,8 @@ export const auditReplenish = (data: { id: number; approve: boolean; reason?: st
 export const convertReplenish = (id: number): Promise<{ convertedCount: number; purchaseOrderIds: number[] }> => {
   return request.put({ url: '/jsc/replenish/convert', data: { id } })
 }
+
+// 删除未通过的补货申请（申请人本人删自己 REJECTED 的，或持 audit 权限的人删；状态不对 / 无权由后端拦）
+export const deleteReplenish = (id: number) => {
+  return request.delete({ url: '/jsc/replenish/delete', params: { id } })
+}

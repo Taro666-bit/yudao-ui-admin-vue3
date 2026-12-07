@@ -63,6 +63,13 @@
           <el-option label="缺项" :value="false" />
         </el-select>
       </el-form-item>
+      <!-- 状态筛选：1 启用 / 0 停用 -->
+      <el-form-item label="状态" prop="status">
+        <el-select v-model="queryParams.status" placeholder="请选择" clearable class="!w-240px">
+          <el-option label="启用" :value="1" />
+          <el-option label="停用" :value="0" />
+        </el-select>
+      </el-form-item>
       <el-form-item>
         <el-button @click="handleQuery"><Icon icon="ep:search" class="mr-5px" /> 搜索</el-button>
         <el-button @click="resetQuery"><Icon icon="ep:refresh" class="mr-5px" /> 重置</el-button>
@@ -81,7 +88,11 @@
 
   <!-- ④ 表格：默认全部商品，按更新时间倒序 -->
   <ContentWrap>
-    <el-table v-loading="loading" :data="list" :row-class-name="warnRowClassName">
+    <el-table
+      v-loading="loading"
+      :data="list"
+      :row-class-name="({ row }) => (row.status === 0 ? 'row-disabled' : '')"
+    >
       <el-table-column label="SKU 编码" prop="sku" min-width="140" />
       <el-table-column label="品名" min-width="180" show-overflow-tooltip>
         <template #default="{ row }">
@@ -153,8 +164,33 @@
           <span v-else>-</span>
         </template>
       </el-table-column>
+      <el-table-column label="状态" width="80" align="center">
+        <template #default="{ row }">
+          <el-tag v-if="row.status === 0" type="info" :disable-transitions="true">停用</el-tag>
+          <el-tag v-else type="success" :disable-transitions="true">启用</el-tag>
+        </template>
+      </el-table-column>
       <el-table-column label="操作" width="220" align="center" fixed="right">
         <template #default="{ row }">
+          <!-- 【启用 / 停用】：停用的不能再下采购单，历史单据不受影响；放在编辑前面 -->
+          <el-button
+            v-if="row.status === 0"
+            link
+            type="primary"
+            @click="handleToggleStatus(row)"
+            v-hasPermi="['jsc:product:disable']"
+          >
+            启用
+          </el-button>
+          <el-button
+            v-else
+            link
+            type="danger"
+            @click="handleToggleStatus(row)"
+            v-hasPermi="['jsc:product:disable']"
+          >
+            停用
+          </el-button>
           <!-- 改全部字段（jsc:product:update）或只改报关字段（jsc:product:update-customs-field）的人都能进 -->
           <el-button
             link
@@ -224,7 +260,7 @@ import JscRowWarnTag from '@/views/jsc/components/JscRowWarnTag.vue'
 import JscEmptyState from '@/views/jsc/components/JscEmptyState.vue'
 import JscNumberCard from '@/views/jsc/components/JscNumberCard.vue'
 import JscImportDialog from '@/views/jsc/components/JscImportDialog.vue'
-import { JSC_EMPTY_HINT, warnRowClassName } from '@/views/jsc/components/list'
+import { JSC_EMPTY_HINT } from '@/views/jsc/components/list'
 import { formatNumber } from '@/views/jsc/components/format'
 import { hasPermission } from '@/directives/permission/hasPermi'
 
@@ -258,7 +294,8 @@ const queryParams = reactive({
   inspectionState: undefined as string | undefined,
   customsFieldComplete: undefined as boolean | undefined,
   customsFieldMissing: undefined as boolean | undefined,
-  dataComplete: undefined as boolean | undefined
+  dataComplete: undefined as boolean | undefined,
+  status: undefined as number | undefined
 })
 const queryFormRef = ref()
 
@@ -323,6 +360,20 @@ const openSelection = (selectionId: number) => {
   selectionDetailRef.value?.open(selectionId, 'view')
 }
 
+/** 【启用 / 停用】：停用后不能再下采购单，历史单据不受影响 */
+const handleToggleStatus = async (row: ProductApi.JscProductVO) => {
+  const disabling = row.status !== 0
+  if (disabling) {
+    await message.confirm('确定停用该商品？停用后不能再下采购单，历史单据不受影响')
+    await ProductApi.disableProduct(row.id!)
+  } else {
+    await message.confirm('确定启用该商品？')
+    await ProductApi.enableProduct(row.id!)
+  }
+  message.success(disabling ? '停用成功' : '启用成功')
+  getList()
+}
+
 /** 导出当前筛选结果 */
 const handleExport = async () => {
   try {
@@ -345,3 +396,10 @@ onMounted(async () => {
   getMissingCount()
 })
 </script>
+
+<style lang="scss" scoped>
+/* 停用的商品整行置灰（el-table 的 row-class-name 加在 tr 上，scoped 下要 :deep 穿透到单元格） */
+:deep(.el-table .row-disabled > td.el-table__cell) {
+  color: var(--el-text-color-placeholder);
+}
+</style>

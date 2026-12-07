@@ -181,3 +181,8 @@ export const approveSelectionByPurchaser = (data: {
 export const rejectSelectionByPurchaser = (data: { id: number; reason: string }) => {
   return request.put({ url: '/jsc/selection/reject-purchaser', data })
 }
+
+// 删除未通过的选品记录（提交人本人删自己 REJECTED 的，或持 approve-purchaser 权限的人删；状态不对 / 无权由后端拦）
+export const deleteSelection = (id: number) => {
+  return request.delete({ url: '/jsc/selection/delete', params: { id } })
+}

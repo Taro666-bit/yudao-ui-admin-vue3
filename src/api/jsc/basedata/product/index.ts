@@ -75,6 +75,8 @@ export interface JscProductVO {
   dataComplete?: boolean
   /** 资料完整度缺的项的中文名，齐了为空列表（悬停显示） */
   dataMissingItems?: string[]
+  /** 商品状态（列表返回）：1 启用 / 0 停用；停用后不能再下采购单 */
+  status?: number
   updateTime?: Date
 }
 
@@ -118,6 +120,16 @@ export const createProduct = (data: Partial<JscProductVO>) => {
 // 编辑商品（运营改全部字段）
 export const updateProduct = (data: JscProductVO) => {
   return request.put({ url: '/jsc/product/update', data })
+}
+
+// 停用商品（不能再下采购单，历史单据不受影响）；list-simple 已过滤只返回启用的
+export const disableProduct = (id: number) => {
+  return request.put({ url: '/jsc/product/disable', params: { id } })
+}
+
+// 启用商品（恢复下单资格）
+export const enableProduct = (id: number) => {
+  return request.put({ url: '/jsc/product/enable', params: { id } })
 }
 
 // 只改商品的报关字段（HS 编码到换算系数）

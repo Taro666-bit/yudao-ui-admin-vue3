@@ -180,6 +180,16 @@
           >
             查看商品
           </el-button>
+          <!-- 【删除】只删未通过的：提交人删自己 REJECTED 的，或采购审批人清理；删空当前页回退一页 -->
+          <el-button
+            v-if="row.status === 'REJECTED' && (row.submitterId === currentUserId || canDeleteAnyRejected)"
+            link
+            type="danger"
+            @click="handleDelete(row)"
+            v-hasPermi="['jsc:selection:submit']"
+          >
+            删除
+          </el-button>
         </template>
       </el-table-column>
       <template #empty>
@@ -228,6 +238,7 @@ import { formatAmount, formatNumber, formatPercent } from '@/views/jsc/component
 /** 运营 > 选品记录：提交选品 → 两级审批（主管 → 采购）→ 通过后自动成为正式商品 */
 defineOptions({ name: 'JscOperationSelection' })
 
+const message = useMessage()
 const route = useRoute()
 
 /** 有审批权的人默认看“待我审批”，只有提交权的人默认看“我提交的”（03） */
@@ -240,6 +251,8 @@ const tab = ref<SelectionApi.JscSelectionTab>(
 const canSeeSelfApproved = hasPermission(['jsc:selection:approve-leader'])
 /** 分类筛选的下拉要 jsc:category:query（采购、采购助理没有） */
 const canQueryCategory = hasPermission(['jsc:category:query'])
+/** 未通过记录的清理权：持采购审批权限的人可以删任何 REJECTED 的 */
+const canDeleteAnyRejected = hasPermission(['jsc:selection:approve-purchaser'])
 
 const loading = ref(false)
 const list = ref<SelectionApi.JscSelectionVO[]>([])
@@ -327,6 +340,17 @@ const openEdit = (id: number) => {
 /** 【查看商品】→ 页内只读详情弹窗，不跳路由 */
 const openProduct = (productId: number) => {
   productDetailRef.value?.open(productId)
+}
+
+/** 【删除】未通过的选品记录；当前页删空且不在第一页时回退一页再刷 */
+const handleDelete = async (row: SelectionApi.JscSelectionVO) => {
+  await message.confirm('确定删除这条未通过的选品记录？')
+  await SelectionApi.deleteSelection(row.id!)
+  message.success('删除成功')
+  if (list.value.length === 1 && queryParams.pageNo > 1) {
+    queryParams.pageNo--
+  }
+  getList()
 }
 
 onMounted(async () => {

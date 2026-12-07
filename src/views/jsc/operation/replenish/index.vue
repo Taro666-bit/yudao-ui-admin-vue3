@@ -118,6 +118,16 @@
           >
             转采购单
           </el-button>
+          <!-- 【删除】只删未通过的：申请人删自己 REJECTED 的，或审核人清理；删空当前页回退一页 -->
+          <el-button
+            v-if="row.status === 'REJECTED' && (row.applicantId === currentUserId || canDeleteAnyRejected)"
+            link
+            type="danger"
+            @click="handleDelete(row)"
+            v-hasPermi="['jsc:replenish:submit']"
+          >
+            删除
+          </el-button>
         </template>
       </el-table-column>
       <template #empty>
@@ -146,6 +156,7 @@
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessageBox } from 'element-plus'
 import * as UserApi from '@/api/system/user'
+import { useUserStore } from '@/store/modules/user'
 import * as ReplenishApi from '@/api/jsc/operation/replenish'
 import { JSC_PAGE_SIZE } from '@/api/jsc/common/constants'
 import { hasPermission } from '@/directives/permission/hasPermi'
@@ -161,11 +172,16 @@ import { JSC_STATUS_MAP } from '@/views/jsc/components/statusMap'
 /** 运营 > 补货申请：提交 → 主管审核 → 采购转采购单草稿 */
 defineOptions({ name: 'JscOperationReplenish' })
 
+const message = useMessage()
 const route = useRoute()
 const router = useRouter()
 
 /** 主管默认看“待我审核”，运营员工默认看“我发起的”（03） */
 const tab = ref<ReplenishApi.JscReplenishTab>(hasPermission(['jsc:replenish:audit']) ? 'waitAudit' : 'mine')
+/** 未通过申请的清理权：持审核权限的人可以删任何 REJECTED 的 */
+const canDeleteAnyRejected = hasPermission(['jsc:replenish:audit'])
+/** 当前登录人：只有申请人本人（或审核人）能点【删除】 */
+const currentUserId = useUserStore().getUser.id
 
 const loading = ref(false)
 const list = ref<ReplenishApi.JscReplenishVO[]>([])
@@ -248,6 +264,17 @@ const handleConvert = async (row: ReplenishApi.JscReplenishVO) => {
     })
     router.push({ path: '/jsc/purchase/order', query: { tab: 'draft' } })
   } catch {}
+}
+
+/** 【删除】未通过的补货申请；当前页删空且不在第一页时回退一页再刷 */
+const handleDelete = async (row: ReplenishApi.JscReplenishVO) => {
+  await message.confirm('确定删除这条未通过的补货申请？')
+  await ReplenishApi.deleteReplenish(row.id!)
+  message.success('删除成功')
+  if (list.value.length === 1 && queryParams.pageNo > 1) {
+    queryParams.pageNo--
+  }
+  refresh()
 }
 
 onMounted(async () => {
