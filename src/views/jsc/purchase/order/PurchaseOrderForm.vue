@@ -136,7 +136,7 @@
           <template #default="{ row, $index }">
             <span v-if="readonly">{{ row.productSku }}（{{ row.productName }}）</span>
             <el-form-item
-              v-else
+              v-else-if="$index >= 0"
               :prop="`items.${$index}.productId`"
               :rules="itemRules.productId"
               label-width="0"
@@ -155,7 +155,7 @@
           <template #default="{ row, $index }">
             <el-input v-if="readonly" :model-value="formatNumber(row.qty)" disabled />
             <!-- 不得小于已出数 -->
-            <el-form-item v-else :prop="`items.${$index}.qty`" :rules="itemRules.qty" label-width="0" class="!mb-0">
+            <el-form-item v-else-if="$index >= 0" :prop="`items.${$index}.qty`" :rules="itemRules.qty" label-width="0" class="!mb-0">
               <el-input-number
                 v-model="row.qty"
                 :min="row.shippedQty || 1"
@@ -173,7 +173,7 @@
             <el-input v-if="readonly" :model-value="settleMethodText(row.settleMethod)" disabled />
             <!-- 带出供应商“能否开发票”：能 → 正报、不能 → 买单；可改 -->
             <el-form-item
-              v-else
+              v-else-if="$index >= 0"
               :prop="`items.${$index}.settleMethod`"
               :rules="itemRules.settleMethod"
               label-width="0"
@@ -189,7 +189,7 @@
         <el-table-column label="不含税单价" width="150">
           <template #default="{ row, $index }">
             <el-input v-if="readonly" :model-value="formatPrice(row.price)" disabled />
-            <el-form-item v-else :prop="`items.${$index}.price`" :rules="itemRules.price" label-width="0" class="!mb-0">
+            <el-form-item v-else-if="$index >= 0" :prop="`items.${$index}.price`" :rules="itemRules.price" label-width="0" class="!mb-0">
               <div class="w-full">
                 <el-input-number
                   v-model="row.price"
@@ -221,7 +221,7 @@
             <el-input v-if="readonly" :model-value="row.demandMonth || '-'" disabled />
             <!-- 每个 SKU 各一个，精确到月 -->
             <el-form-item
-              v-else
+              v-else-if="$index >= 0"
               :prop="`items.${$index}.demandMonth`"
               :rules="itemRules.demandMonth"
               label-width="0"
