@@ -84,7 +84,7 @@
       </el-table>
 
       <!-- 五、认证要求 -->
-      <div class="detail-section-title">认证要求</div>
+      <div class="detail-section-title">认证要求（暂时不用）</div>
       <div v-if="(product.certs || []).length" class="mb-16px">
         <el-tag
           v-for="(cert, idx) in product.certs"

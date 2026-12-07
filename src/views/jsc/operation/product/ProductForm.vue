@@ -176,7 +176,7 @@
 
       <!-- 三、认证要求子表：只有运营（能改基础字段的人）能改 -->
       <div v-if="canEditBaseNow" class="form-section">
-        <div class="mb-10px font-bold">认证要求</div>
+        <div class="mb-10px font-bold">认证要求（暂时不用）</div>
         <ProductCertSubTable v-model="formData.certs" prop-prefix="certs" />
       </div>
     </el-form>
