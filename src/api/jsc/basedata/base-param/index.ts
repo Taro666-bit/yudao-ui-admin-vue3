@@ -144,3 +144,23 @@ export const updateClearanceTemplate = (data: {
 }) => {
   return request.put({ url: '/jsc/base-param/clearance-template', data })
 }
+
+// ---------- 退税风险地区（市级名单，全量覆盖保存） ----------
+
+/** 一行一个市；cityCode = 芋道区划码（字符串），和供应商档案的 cityId 比对 */
+export interface TaxRefundRegionVO {
+  cityCode: string
+  provinceName: string
+  cityName: string
+  addTime?: string | null
+}
+
+// 查询退税风险地区名单（全量，无分页）
+export const getTaxRefundRegionList = (): Promise<TaxRefundRegionVO[]> => {
+  return request.get({ url: '/jsc/base-param/tax-refund-region/list' })
+}
+
+// 保存退税风险地区名单（全量覆盖：传什么名单就整份变成什么，传 [] = 清空）
+export const saveTaxRefundRegion = (data: { cityCodeList: string[] }) => {
+  return request.put({ url: '/jsc/base-param/tax-refund-region', data })
+}
