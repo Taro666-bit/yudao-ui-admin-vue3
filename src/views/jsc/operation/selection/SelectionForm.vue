@@ -306,6 +306,7 @@ import * as BaseParamApi from '@/api/jsc/basedata/base-param'
 import * as ShopApi from '@/api/jsc/basedata/shop'
 import type { JscShopVO } from '@/api/jsc/basedata/shop'
 import { DICT_TYPE, getDictLabel } from '@/utils/dict'
+import { hasPermission } from '@/directives/permission/hasPermi'
 import OuterPackFields from '@/views/jsc/components/OuterPackFields.vue'
 import ArchiveSelect from '@/views/jsc/components/ArchiveSelect.vue'
 import { useDirtyClose } from '@/views/jsc/components/useDirtyClose'
@@ -382,7 +383,12 @@ const selectedShop = ref<JscShopVO | null>(null)
  * 店铺币种（v1.6 修）：自动算的 currency 只在 AUTO 分支有值（后端 manual 分支不回 currency，已核
  * JscProfitCalcService#manual），所以手填模式下要单独问一次利润参数接口拿币种。
  * 没配参数的站点回 configured=false、currency 空 → 标签退回「预计售价（站点币种）」，不报错。
+ *
+ * v1.20 修（Taro 12-08 截图：运营员工选店铺弹「没有访问权限」）：`/jsc/base-param/profit-param/get`
+ * 要 `jsc:profit-param:query`，运营员工没有 → 403 → 芋道拦截器先弹红通知，try/catch 拦不住。
+ * 没权限就不调，标签退回「站点币种」；利润自动算走 `calc-profit`（只要 selection:submit），不受影响。
  */
+const canReadProfitParam = hasPermission(['jsc:profit-param:query'])
 const shopCurrency = ref('')
 const siteCurrency = computed(() => profit.result.value?.currency || shopCurrency.value || '')
 
@@ -425,7 +431,7 @@ const onShopSelected = async (record: Record<string, any> | undefined) => {
   // v1.6 修：选完店铺先问一次站点参数拿币种（手填模式下标签也能带出币种）；接口失败不卡手填流程
   shopCurrency.value = ''
   const shop = selectedShop.value
-  if (shop && formData.value.projectId && shop.countryCode && shop.platformCode) {
+  if (canReadProfitParam && shop && formData.value.projectId && shop.countryCode && shop.platformCode) {
     try {
       const param = await BaseParamApi.getProfitParam({
         projectId: formData.value.projectId,
@@ -497,7 +503,8 @@ const open = async (id?: number) => {
       ShopApi.getShop(formData.value.shopId)
         .then((shop) => {
           selectedShop.value = shop
-          if (shop.countryCode && shop.platformCode && formData.value.projectId) {
+          // v1.20：没 jsc:profit-param:query 不调参数接口（运营员工），标签退回「站点币种」
+          if (canReadProfitParam && shop.countryCode && shop.platformCode && formData.value.projectId) {
             return BaseParamApi.getProfitParam({
               projectId: formData.value.projectId,
               countryCode: shop.countryCode,
