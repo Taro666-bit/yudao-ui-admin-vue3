@@ -132,11 +132,15 @@ const showPlus = computed(
     (!plusPermission.value || hasPermission([plusPermission.value]))
 )
 
-/** 商品下拉底部的链接：有提交选品权限的人才给点 */
+/** 商品下拉底部的链接：有提交选品权限的人才给点。
+ *  v1.19：采购线（持采购审批 / 转为商品）没有运营菜单，链接指到采购模块「选品审批」页；运营线照旧到运营「选品记录」 */
 const canSubmitSelection = hasPermission(['jsc:selection:submit'])
+const selectionEntryPath = hasPermission(['jsc:selection:approve-purchaser', 'jsc:selection:convert'])
+  ? '/jsc/purchase/selection-approve'
+  : '/jsc/operation/selection'
 const router = useRouter()
 const goSelection = () => {
-  router.push({ path: '/jsc/operation/selection' })
+  router.push({ path: selectionEntryPath })
 }
 
 /** 搜索不到时的提示（03：不放 +新建 的四类 → “请联系管理员添加”；带 +新建 的 → 点 + 新建；商品 → 下拉底部的链接） */
