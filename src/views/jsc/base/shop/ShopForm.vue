@@ -45,10 +45,19 @@
         </el-col>
         <el-col :span="12">
           <el-form-item label="运营员工" prop="operatorUserId">
-            <el-select v-model="formData.operatorUserId" filterable placeholder="请选择运营员工" class="w-1/1">
-              <el-option v-for="user in userList" :key="user.id" :label="user.nickname" :value="user.id" />
+            <el-select
+              v-model="formData.operatorUserId"
+              filterable
+              placeholder="请选择运营员工"
+              class="w-1/1"
+              :loading="operatorLoading"
+              :no-data-text="formData.projectId ? '先去「项目」页把人加进成员' : '请先选择所属项目'"
+            >
+              <el-option v-for="user in operatorOptions" :key="user.id" :label="user.nickname" :value="user.id" />
             </el-select>
-            <div class="w-full text-12px leading-18px text-gray-400">只作默认负责人提示，不作权限依据</div>
+            <div class="w-full text-12px leading-18px text-gray-400">
+              只能选所属项目的成员；只作默认负责人提示，不作权限依据
+            </div>
           </el-form-item>
         </el-col>
         <el-col :span="12">
@@ -80,7 +89,6 @@
 <script setup lang="ts">
 import { DICT_TYPE, getStrDictOptions, type StringDictDataType } from '@/utils/dict'
 import { CommonStatusEnum } from '@/utils/constants'
-import * as UserApi from '@/api/system/user'
 import * as ProjectApi from '@/api/jsc/basedata/project'
 import * as ShopApi from '@/api/jsc/basedata/shop'
 import ArchiveSelect from '@/views/jsc/components/ArchiveSelect.vue'
@@ -97,7 +105,10 @@ const dialogTitle = ref('')
 const formLoading = ref(false)
 const formType = ref('')
 const formRef = ref()
-const userList = ref<UserApi.UserVO[]>([])
+/** 运营员工候选 = 所属项目的成员 ∩ 持运营角色（运营主管、运营员工）的启用用户（v1.21「先项目、后店铺」） */
+type OperatorUser = { id: number; nickname: string }
+const operatorOptions = ref<OperatorUser[]>([])
+const operatorLoading = ref(false)
 
 const defaultFormData = (): ShopApi.JscShopVO => ({
   id: undefined,
@@ -126,10 +137,41 @@ const formRules = reactive({
   status: [{ required: true, message: '状态不能为空', trigger: 'change' }]
 })
 
+/**
+ * 按项目加载运营员工候选：项目成员（只有 userId）∩ owner-list（有运营角色的 userId → 昵称）。
+ * 换项目后原来选的人不在新项目成员里就清掉。
+ * keep：编辑回填时档案上存的人（老数据可能已不在成员里）→ 也列出来让用户看到是谁，保存时后端会拦、必须换人。
+ */
+const loadOperators = async (projectId: number | undefined, keep?: OperatorUser) => {
+  operatorOptions.value = []
+  if (!projectId) return
+  operatorLoading.value = true
+  try {
+    const [members, owners] = await Promise.all([
+      ProjectApi.getProjectMemberList(projectId),
+      ProjectApi.getProjectOwnerList()
+    ])
+    const memberIds = new Set(members.map((item) => item.userId))
+    operatorOptions.value = owners
+      .filter((owner) => memberIds.has(owner.userId))
+      .map((owner) => ({ id: owner.userId, nickname: owner.nickname }))
+    if (keep && !memberIds.has(keep.id)) {
+      operatorOptions.value.push({ id: keep.id, nickname: `${keep.nickname}（已不在成员，需更换）` })
+      return
+    }
+    if (formData.value.operatorUserId && !memberIds.has(formData.value.operatorUserId)) {
+      formData.value.operatorUserId = undefined
+    }
+  } finally {
+    operatorLoading.value = false
+  }
+}
+
 /** 选了项目：国家/地区下拉换成该项目的涉及国家；原选的国家不在里面就清掉 */
 const onProjectChange = async (record: JscArchiveVO | undefined) => {
   if (!record?.id) {
     countryOptions.value = allCountryOptions()
+    await loadOperators(undefined)
     return
   }
   const project = await ProjectApi.getProject(record.id)
@@ -139,6 +181,7 @@ const onProjectChange = async (record: JscArchiveVO | undefined) => {
   if (formData.value.countryCode && !codes.includes(formData.value.countryCode)) {
     formData.value.countryCode = undefined
   }
+  await loadOperators(record.id)
 }
 
 /** 打开弹窗 */
@@ -153,12 +196,16 @@ const open = async (type: string, id?: number) => {
       const data = await ShopApi.getShop(id)
       // 编辑时国家/地区下拉先给全部（档案上存的值要能选到）；用户改了项目才收窄
       formData.value = { ...data }
+      // 编辑时运营员工候选按档案上的项目加载；档案上存的人不在成员里（老数据）也要能回显
+      await loadOperators(data.projectId, {
+        id: data.operatorUserId!,
+        nickname: data.operatorUserName || String(data.operatorUserId)
+      })
       closeGuard.reset()
     } finally {
       formLoading.value = false
     }
   }
-  userList.value = await UserApi.getSimpleUserList()
 }
 defineExpose({ open })
 
@@ -186,6 +233,7 @@ const submitForm = async () => {
 const resetForm = () => {
   formData.value = defaultFormData()
   countryOptions.value = allCountryOptions()
+  operatorOptions.value = []
   formRef.value?.clearValidate()
   closeGuard.reset()
 }
