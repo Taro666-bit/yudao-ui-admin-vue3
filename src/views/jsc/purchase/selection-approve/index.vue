@@ -122,6 +122,15 @@
           >
             确认
           </el-button>
+          <!-- v1.27：待确认时商品已经建好（预录），给个入口看；要改去商品页点【编辑】 -->
+          <el-button
+            v-if="row.status === 'WAIT_CONFIRM' && row.productId && canQueryProduct"
+            link
+            type="primary"
+            @click="openProduct(row.productId)"
+          >
+            查看商品
+          </el-button>
           <template v-if="row.status === 'APPROVED'">
             <el-button
               v-if="row.productId && canQueryProduct"

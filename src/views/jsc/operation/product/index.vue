@@ -63,11 +63,12 @@
           <el-option label="缺项" :value="false" />
         </el-select>
       </el-form-item>
-      <!-- 状态筛选：1 启用 / 0 停用 -->
+      <!-- 状态筛选：1 启用 / 0 停用 / 2 预录（v1.27：采购转为商品后主管确认前的状态） -->
       <el-form-item label="状态" prop="status">
         <el-select v-model="queryParams.status" placeholder="请选择" clearable class="!w-240px">
           <el-option label="启用" :value="1" />
           <el-option label="停用" :value="0" />
+          <el-option label="预录" :value="2" />
         </el-select>
       </el-form-item>
       <el-form-item>
@@ -167,30 +168,41 @@
       <el-table-column label="状态" width="80" align="center">
         <template #default="{ row }">
           <el-tag v-if="row.status === 0" type="info" :disable-transitions="true">停用</el-tag>
+          <!-- v1.27 预录：采购转为商品后等采购主管确认，确认前不能下采购单 -->
+          <el-tooltip
+            v-else-if="row.status === 2"
+            content="采购转为商品的预录商品，等采购主管确认后成为正式商品；确认前不能下采购单"
+            placement="top"
+          >
+            <el-tag type="warning" :disable-transitions="true">预录</el-tag>
+          </el-tooltip>
           <el-tag v-else type="success" :disable-transitions="true">启用</el-tag>
         </template>
       </el-table-column>
       <el-table-column label="操作" width="220" align="center" fixed="right">
         <template #default="{ row }">
-          <!-- 【启用 / 停用】：停用的不能再下采购单，历史单据不受影响；放在编辑前面 -->
-          <el-button
-            v-if="row.status === 0"
-            link
-            type="primary"
-            @click="handleToggleStatus(row)"
-            v-hasPermi="['jsc:product:disable']"
-          >
-            启用
-          </el-button>
-          <el-button
-            v-else
-            link
-            type="danger"
-            @click="handleToggleStatus(row)"
-            v-hasPermi="['jsc:product:disable']"
-          >
-            停用
-          </el-button>
+          <!-- 【启用 / 停用】：停用的不能再下采购单，历史单据不受影响；放在编辑前面。
+               v1.27 预录商品不给手动启停（由选品【确认】/【退回】决定状态） -->
+          <template v-if="row.status !== 2">
+            <el-button
+              v-if="row.status === 0"
+              link
+              type="primary"
+              @click="handleToggleStatus(row)"
+              v-hasPermi="['jsc:product:disable']"
+            >
+              启用
+            </el-button>
+            <el-button
+              v-else
+              link
+              type="danger"
+              @click="handleToggleStatus(row)"
+              v-hasPermi="['jsc:product:disable']"
+            >
+              停用
+            </el-button>
+          </template>
           <!-- 改全部字段（jsc:product:update）或只改报关字段（jsc:product:update-customs-field）的人都能进 -->
           <el-button
             link
@@ -264,7 +276,8 @@ import { JSC_EMPTY_HINT } from '@/views/jsc/components/list'
 import { formatNumber } from '@/views/jsc/components/format'
 import { hasPermission } from '@/directives/permission/hasPermi'
 
-/** 商品：正式商品档案（全公司大池子）。列表 + 新建 + 编辑 + 两个导入弹窗；选品审批通过也会自动入池 */
+/** 商品：正式商品档案（全公司大池子）。列表 + 新建 + 编辑 + 两个导入弹窗；选品审批通过也会自动入池
+ *  v1.27：采购【转为商品】先建「预录」商品（status=2），等采购主管确认后启用；预录行不给手动启停 */
 defineOptions({ name: 'JscProduct' })
 
 const message = useMessage()

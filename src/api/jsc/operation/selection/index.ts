@@ -1,4 +1,5 @@
 import request from '@/config/axios'
+import type * as ProductApi from '@/api/jsc/basedata/product'
 
 /** 选品记录（04 表 16 jsc_selection）。字段照第 2 步任务书 §3.1 */
 export interface JscSelectionVO {
@@ -180,21 +181,31 @@ export const rejectSelectionByPurchaser = (data: { id: number; reason: string })
   return request.put({ url: '/jsc/selection/reject-purchaser', data })
 }
 
-/** 转为商品（v1.17）：四样必填（supplierId / refPrice / hsCode / needInspection）由后端一次报全；
- * 持 confirm 权限（采购主管）转的直接生效建商品，采购转的进待确认 */
+/** 转为商品（v1.27 改：弹窗 = 商品新建页预填版，入参和商品新建 VO 同构 + 选品 id）。
+ * 四样必填（供货子表至少一行 + 一家默认 + 默认行参考价 > 0 / hsCode / needInspection）由后端一次报全；
+ * 采购转的 → 保存即建商品（status = 预录）、选品进待确认；持 confirm 权限（采购主管）转的直接建启用商品 */
 export const convertSelection = (data: {
   id: number
-  supplierId: number
-  refPrice: number
-  hsCode: string
-  needInspection: boolean
-  /** HS 编码是手填的、档案里没有的：勾了后端补进 HS 档案 */
-  addToHsArchive?: boolean
+  name?: string
+  categoryId?: number
+  length?: number
+  width?: number
+  height?: number
+  netWeight?: number
+  grossWeight?: number
+  packQty?: number
   hasOuterPack?: boolean
   boxLength?: number
   boxWidth?: number
   boxHeight?: number
   boxGrossWeight?: number
+  hsCode: string
+  declElements?: string
+  legalUnit?: string
+  needInspection: boolean
+  englishName?: string
+  suppliers: ProductApi.JscProductSupplierVO[]
+  certs?: ProductApi.JscProductCertVO[]
 }): Promise<boolean> => {
   return request.put({ url: '/jsc/selection/convert', data })
 }

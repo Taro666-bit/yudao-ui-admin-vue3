@@ -205,6 +205,7 @@ import ProductSupplierSubTable from './ProductSupplierSubTable.vue'
  * 新建（2026-12-03 v1.1 Taro 定）：有些品公司已经很熟，不用再经运营提交走选品，运营主管、采购、总经理、超管直接建；
  *   持 jsc:product:create 才能新建；SKU 系统按"分类编码 + 流水"生成，来源 MANUAL。
  * 编辑字段组权限（03 3.3）：jsc:product:update 改全部；jsc:product:update-customs-field 只能改报关字段。
+ * v1.27：采购转的「预录商品」本人可改全部字段（后端 draftEditableByMe 标志放开），提交仍走 /update。
  */
 defineOptions({ name: 'JscProductForm' })
 
@@ -218,8 +219,11 @@ const dialogTitle = ref('编辑商品')
 /** 新建模式：没传 id 打开；此时 SKU 由系统生成、不显示，基础字段全开放 */
 const isCreate = ref(false)
 const formLoading = ref(false)
-/** 基础字段现在能不能改：新建时全开放，编辑时看 jsc:product:update */
-const canEditBaseNow = computed(() => isCreate.value || canEditBase)
+/** v1.27：编辑的是不是「本人转的预录商品」——是的话即使只持 update-customs-field 也放开全部字段
+ *  （后端 getProduct 返回 draftEditableByMe；提交走 /update，后端 updateDraftProductByConverter 同口径再校验） */
+const isDraftEditableByMe = ref(false)
+/** 基础字段现在能不能改：新建时全开放；编辑时看 jsc:product:update，或本人转的预录商品 */
+const canEditBaseNow = computed(() => isCreate.value || canEditBase || isDraftEditableByMe.value)
 const formRef = ref()
 
 /** 弹窗里的表单：suppliers 子表必传（整体替换语义） */
@@ -327,6 +331,7 @@ const setNeedInspection = (value: string | number | boolean | undefined) => {
 /** 打开弹窗：传 id = 编辑；不传 = 新建 */
 const open = async (id?: number) => {
   isCreate.value = id == null
+  isDraftEditableByMe.value = false
   dialogTitle.value = isCreate.value ? '新建商品' : '编辑商品'
   dialogVisible.value = true
   resetForm()
@@ -336,6 +341,10 @@ const open = async (id?: number) => {
   formLoading.value = true
   try {
     const data = await ProductApi.getProduct(id!)
+    isDraftEditableByMe.value = !!data.draftEditableByMe
+    if (isDraftEditableByMe.value) {
+      dialogTitle.value = `编辑预录商品：${data.name || ''}`
+    }
     formData.value = {
       ...data,
       certs: (data.certs || []).map((item) => ({ ...item })),

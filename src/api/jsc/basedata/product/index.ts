@@ -61,6 +61,7 @@ export interface JscProductVO {
   englishName?: string // 英文品名
   convertFactor?: number | null // 换算系数（可选；填了必须 > 0，第 16 批 #3）
   selectionId?: number | null // 来源选品记录；导入的老商品为空
+  // v1.27：采购转为商品的预录商品 = 2（主管确认后 → 1 启用；退回 → 0 停用）；后端列表原样返回
   sourceType?: string // SELECTION 选品通过 / IMPORT 导入 / MANUAL 手工新建
   certs?: JscProductCertVO[] // 认证要求子表（详情返回）
   suppliers?: JscProductSupplierVO[] // 供货供应商子表（详情、list-simple 都返回；2026-12-03 v1.1）
@@ -76,7 +77,9 @@ export interface JscProductVO {
   /** 资料完整度缺的项的中文名，齐了为空列表（悬停显示） */
   dataMissingItems?: string[]
   /** 商品状态（列表返回）：1 启用 / 0 停用；停用后不能再下采购单 */
-  status?: number
+  status?: number // 1 启用 / 0 停用 / 2 预录（v1.27）
+  /** v1.27：当前登录人能不能编辑这条预录商品的全部字段（预录 + 是本人转的）；后端算好，前端只认这个标志 */
+  draftEditableByMe?: boolean
   updateTime?: Date
 }
 
