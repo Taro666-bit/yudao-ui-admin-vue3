@@ -21,17 +21,24 @@
         }}</el-descriptions-item>
         <el-descriptions-item label="项目">{{ detail?.projectName || '-' }}</el-descriptions-item>
         <el-descriptions-item label="分类">{{ detail?.categoryName || '-' }}</el-descriptions-item>
-        <el-descriptions-item label="目标店铺">
-          <template v-if="detail?.shopName">
+        <!-- 利润参数（v1.24）：按核算站点显示。老数据（v1.4～v1.23 只有店铺、没有站点）照旧显示店铺名，不丢 -->
+        <el-descriptions-item label="利润参数">
+          <template v-if="detail?.countryCode || detail?.platformCode">
+            {{ snapshotSite || [detail?.countryCode, detail?.platformCode].filter(Boolean).join(' · ') }}
+          </template>
+          <template v-else-if="detail?.shopName">
+            <span class="text-gray-400">老记录按店铺核算：</span>
             {{ detail.shopName }}
-            <span v-if="snapshotSite" class="ml-6px text-gray-400">（{{ snapshotSite }}）</span>
           </template>
           <span v-else>-</span>
         </el-descriptions-item>
         <el-descriptions-item label="核算方式">
           <span v-if="detail?.calcSource === 'AUTO'" class="calc-tag calc-tag-auto">自动算</span>
-          <span v-else-if="detail?.shopId" class="calc-tag calc-tag-manual">手填</span>
-          <span v-else class="text-gray-400">手填（未选店铺）</span>
+          <span v-else-if="hasRecalcRates" class="calc-tag calc-tag-manual"
+            >手填（系统算 {{ formatPercent(profitSnapshot.recalcGrossMargin) }} /
+            {{ formatPercent(profitSnapshot.recalcRoi) }}）</span
+          >
+          <span v-else class="calc-tag calc-tag-manual">手填</span>
         </el-descriptions-item>
         <el-descriptions-item label="单件长×宽×高（厘米）" :span="2">
           {{ formatNumber(detail?.length, 2) }} × {{ formatNumber(detail?.width, 2) }} ×
@@ -297,13 +304,19 @@ const profitSnapshot = computed<Record<string, any>>(() => {
     calcDetail: s.calcDetail || {},
     profitParams: s.profitParams || {},
     shipBase: s.shipBase ?? null,
-    exchangeRate: s.exchangeRate ?? null
+    exchangeRate: s.exchangeRate ?? null,
+    // v1.24：手填时存系统重算的两个率，审批人对照用；AUTO / 老数据没有
+    recalcGrossMargin: s.recalcGrossMargin ?? null,
+    recalcRoi: s.recalcRoi ?? null
   }
 })
 const hasProfitDetail = computed(() => {
   const d = profitSnapshot.value.calcDetail
   return d && d.grossProfit != null
 })
+const hasRecalcRates = computed(
+  () => profitSnapshot.value.recalcGrossMargin != null || profitSnapshot.value.recalcRoi != null
+)
 const snapshotSite = computed(() => {
   const s = detail.value?.paramSnapshot || {}
   const country = s.countryCode ? getDictLabel(DICT_TYPE.JSC_COUNTRY, s.countryCode) : ''

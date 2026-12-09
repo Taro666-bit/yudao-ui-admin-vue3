@@ -1,20 +1,23 @@
 /**
- * 选品表单的利润核算（需求 4.2 v1.4）：店铺 + 长宽高 + 两个价填齐 → 自动算；运营一改结果 → 标手填。
+ * 选品表单的利润核算（需求 4.2 v1.24）：站点（国家 + 平台）+ 长宽高 + 两个价填齐 → 自动算；运营一改结果 → 标手填。
  * 纯逻辑、不碰 DOM，方便单测；接口调用由调用方注入。
  *
  * 状态机：
- *   idle       条件不齐（没店铺 / 没两个价 / 长宽高缺）→ 不算，两个框可手填
+ *   idle       条件不齐（没站点 / 没两个价 / 长宽高缺）→ 不算，两个框可手填
  *   loading    条件齐了，正在算
  *   auto       后端 calcSource = AUTO → 结果回填两个框，标「自动算」
  *   manual     后端 calcSource = MANUAL（没配参数等）→ 不回填，显示黄色提示，两个框可手填
- *   overridden  auto 之后运营改了数 → 标「手填」，明细还留着（参照用），calcSource 传 MANUAL
+ *   overridden auto 之后运营改了数 → 标「手填」，明细还留着（参照用）
+ *
+ * v1.24：核算不再经过店铺，直接传站点；提交时的 calcSource 后端不信任（它自己比对两个率），这里的 submitSource 只给页面做提示用。
  */
 import type { JscProfitCalcReqVO, JscProfitCalcVO } from '@/api/jsc/operation/selection'
 
 export type ProfitCalcState = 'idle' | 'loading' | 'auto' | 'manual' | 'overridden'
 
 export type ProfitCalcInput = {
-  shopId?: number | null
+  countryCode?: string | null
+  platformCode?: string | null
   length?: number | null
   width?: number | null
   height?: number | null
@@ -43,8 +46,10 @@ export const useProfitCalc = (options: {
   const autoRoi = ref<number | null>(null)
   let seq = 0
 
+  const hasSite = (input: ProfitCalcInput) => !!input.countryCode && !!input.platformCode
+
   const canCalc = (input: ProfitCalcInput) =>
-    !!input.shopId &&
+    hasSite(input) &&
     input.length != null &&
     input.length > 0 &&
     input.width != null &&
@@ -70,7 +75,8 @@ export const useProfitCalc = (options: {
     state.value = 'loading'
     try {
       const res = await options.calc({
-        shopId: input.shopId!,
+        countryCode: input.countryCode!,
+        platformCode: input.platformCode!,
         length: input.length!,
         width: input.width!,
         height: input.height!,
@@ -112,7 +118,7 @@ export const useProfitCalc = (options: {
     }
   }
 
-  /** 提交时传给后端的 calcSource */
+  /** 页面提示用：当前是不是「没改自动算的数」。v1.24 起后端不信任这个值，来路由它比对两个率决定 */
   const submitSource = computed<'AUTO' | 'MANUAL'>(() => (state.value === 'auto' ? 'AUTO' : 'MANUAL'))
 
   const isAuto = computed(() => state.value === 'auto')

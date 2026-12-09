@@ -32,7 +32,8 @@ const autoVO = (over: Partial<JscProfitCalcVO> = {}): JscProfitCalcVO => ({
 })
 
 const full = {
-  shopId: 10106,
+  countryCode: 'MX',
+  platformCode: 'TIKTOK',
   length: 68,
   width: 27,
   height: 14,
@@ -44,7 +45,8 @@ describe('useProfitCalc', () => {
   it('条件不齐 → idle，不调接口', async () => {
     const calc = vi.fn()
     const p = useProfitCalc({ calc, onAuto: () => {} })
-    expect(await p.run({ ...full, shopId: undefined })).toBe(false)
+    expect(await p.run({ ...full, countryCode: undefined })).toBe(false)
+    expect(await p.run({ ...full, platformCode: null })).toBe(false)
     expect(await p.run({ ...full, estSalePrice: null })).toBe(false)
     expect(await p.run({ ...full, length: 0 })).toBe(false)
     expect(calc).not.toHaveBeenCalled()

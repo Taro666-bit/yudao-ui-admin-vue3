@@ -20,13 +20,18 @@ export interface JscSelectionVO {
   boxGrossWeight?: number | null
   refPurchasePrice?: number | null // 参考采购到仓价（人民币，选填）
   estSalePrice?: number | null // 预计售价（站点币种，选填）
-  shopId?: number | null // 目标店铺（v1.4，选填）：带出国家 / 平台取利润参数
+  /** 目标店铺（v1.4，选填）。v1.24 起表单和核算不再用它，只剩存量老数据还带值 */
+  shopId?: number | null
   shopName?: string
+  /** 核算站点（v1.24）：所选利润参数的 国家 + 平台；没选 / 项目没配参数 = null */
+  countryCode?: string | null
+  platformCode?: string | null
   calcSource?: 'AUTO' | 'MANUAL' | null // 毛利率 / 回报率来路（v1.4）：AUTO 系统按参数算 / MANUAL 运营手填
   grossMargin?: number | null // 毛利率（百分数数值，选填）
   roi?: number | null // 资金回报率（百分数数值，选填）
   profitFileUrl?: string | null // 利润核算表附件（选填）
-  /** 提交时的参数快照；v1.4 扩展：countryCode / platformCode / calcSource / profitParams / calcDetail / manualReason */
+  /** 提交时的参数快照；v1.4 扩展：countryCode / platformCode / calcSource / profitParams / calcDetail / manualReason；
+   * v1.24 手填时另存 recalcGrossMargin / recalcRoi（系统重算值，审批对照用） */
   paramSnapshot?: Record<string, any>
   status: string // JscSelectionStatusEnum：WAIT_LEADER / WAIT_PURCHASER / WAIT_CONVERT / WAIT_CONFIRM / APPROVED / REJECTED
   submitterId: number
@@ -72,9 +77,10 @@ export const getSelectionCount = (): Promise<{ waitApprove: number }> => {
   return request.get({ url: '/jsc/selection/count' })
 }
 
-/** 利润实时计算入参（表单填完即算） */
+/** 利润实时计算入参（v1.24 按站点算，不经过店铺） */
 export interface JscProfitCalcReqVO {
-  shopId: number
+  countryCode: string
+  platformCode: string
   length: number
   width: number
   height: number
@@ -99,13 +105,28 @@ export interface JscProfitCalcVO {
   roi?: number
 }
 
-// 利润实时计算（v1.4）：按店铺定站点取参数；参数缺返回 calcSource = MANUAL + manualReason，不报错
+/** 提交选品可选的利润参数站点（v1.24）：项目涉及的国家 × 平台里已配好参数的 */
+export interface JscProfitSiteVO {
+  countryCode: string
+  countryName?: string
+  platformCode: string
+  platformName?: string
+  configured?: boolean
+  currency?: string
+}
+
+// 利润实时计算（v1.24）：按站点取参数；参数缺返回 calcSource = MANUAL + manualReason，不报错
 export const calcProfit = (data: JscProfitCalcReqVO): Promise<JscProfitCalcVO> => {
   return request.post({ url: '/jsc/selection/calc-profit', data })
 }
 
-// 提交选品（前 6 项必填，长宽高 > 0；外箱尺寸非必填，知道就填；v1.4 带店铺时后端按站点参数重算）
-export const submitSelection = (data: {
+// 可选的利润参数站点（v1.24）：只要 selection:submit 权限；一个都没配 = 空数组
+export const getProfitSites = (projectId: number): Promise<JscProfitSiteVO[]> => {
+  return request.get({ url: '/jsc/selection/profit-sites', params: { projectId } })
+}
+
+/** 提交 / 编辑共用的入参（v1.24：核算站点代替店铺） */
+export interface JscSelectionSaveReqVO {
   projectId: number
   name: string
   categoryId: number
@@ -114,8 +135,10 @@ export const submitSelection = (data: {
   height: number
   refPurchasePrice?: number
   estSalePrice?: number
-  shopId?: number
-  /** AUTO（或不传）= 没改自动算的数，后端重算；MANUAL = 手填 / 改过，照传入值存 */
+  /** 核算站点（v1.24，选填）：国家和平台成对传 */
+  countryCode?: string
+  platformCode?: string
+  /** 兼容字段（v1.24 起后端不信任它）：来路由后端比对两个率决定 */
   calcSource?: 'AUTO' | 'MANUAL'
   grossMargin?: number
   roi?: number
@@ -125,32 +148,15 @@ export const submitSelection = (data: {
   boxWidth?: number
   boxHeight?: number
   boxGrossWeight?: number
-}): Promise<number> => {
+}
+
+// 提交选品（前 6 项必填，长宽高 > 0；外箱尺寸非必填，知道就填；v1.24 带核算站点时后端重算并比对两个率定 AUTO / MANUAL）
+export const submitSelection = (data: JscSelectionSaveReqVO): Promise<number> => {
   return request.post({ url: '/jsc/selection/submit', data })
 }
 
 // 编辑选品记录（审批前，提交人本人）：body = 提交 body + id；状态不对 / 不是本人由后端拦
-export const updateSelection = (data: {
-  id: number
-  projectId: number
-  name: string
-  categoryId: number
-  length: number
-  width: number
-  height: number
-  refPurchasePrice?: number
-  estSalePrice?: number
-  shopId?: number
-  calcSource?: 'AUTO' | 'MANUAL'
-  grossMargin?: number
-  roi?: number
-  profitFileUrl?: string
-  hasOuterPack?: boolean
-  boxLength?: number
-  boxWidth?: number
-  boxHeight?: number
-  boxGrossWeight?: number
-}): Promise<boolean> => {
+export const updateSelection = (data: JscSelectionSaveReqVO & { id: number }): Promise<boolean> => {
   return request.put({ url: '/jsc/selection/update', data })
 }
 
