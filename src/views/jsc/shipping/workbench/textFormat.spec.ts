@@ -158,7 +158,8 @@ describe('formatLoadingList', () => {
   it('按 03 的示例排版：标题、贵司排第 N 位、序号表、贵司标注', () => {
     const text = formatLoadingList(container, items, 2)
     const lines = text.split('\n')
-    expect(lines[0]).toBe('【装柜清单】柜号：TCLU1234567 / 12月3日送柜')
+    // v1.30：第 1 行时间写到几点；没填派柜信息 → 不出第 2 行
+    expect(lines[0]).toBe('【装柜清单】柜号：TCLU1234567 / 12月3日 08:00送柜')
     expect(lines[1]).toBe('本柜共 3 家依次装货，贵司排第 2 位（前面还有 1 家）')
     expect(lines[2]).toBe('')
     expect(lines[3]).toContain('序号')
@@ -194,5 +195,49 @@ describe('formatLoadingList', () => {
   })
   it('没填送柜时间 → 日期待定', () => {
     expect(formatLoadingList({ containerNo: 'X', dispatchTime: null }, items, 1).split('\n')[0]).toContain('日期待定')
+  })
+
+  // ---------- v1.30 送柜信息带全 ----------
+  it('v1.30：填了派柜信息 → 第 2 行带送柜地点 / 司机电话 / 车牌，三项齐', () => {
+    const text = formatLoadingList(
+      { ...container, dispatchPlace: '宁波北仑XX路XX号', driverPhone: '138xxxxxxxx', driverPlate: '浙B·12345' },
+      items,
+      2
+    )
+    const lines = text.split('\n')
+    expect(lines[0]).toBe('【装柜清单】柜号：TCLU1234567 / 12月3日 08:00送柜')
+    expect(lines[1]).toBe('送柜地点：宁波北仑XX路XX号    司机电话：138xxxxxxxx    车牌：浙B·12345')
+    expect(lines[2]).toBe('本柜共 3 家依次装货，贵司排第 2 位（前面还有 1 家）')
+    expect(lines[3]).toBe('')
+    expect(lines[4]).toContain('序号')
+  })
+  it('v1.30：只填了司机电话和车牌（没填地点）→ 第 2 行只写填了的，不写“送柜地点：”', () => {
+    const lines = formatLoadingList({ ...container, driverPhone: '138xxxxxxxx', driverPlate: '粤B 2343' }, items, 2).split('\n')
+    expect(lines[1]).toBe('司机电话：138xxxxxxxx    车牌：粤B 2343')
+    expect(lines[1]).not.toContain('送柜地点')
+  })
+  it('v1.30：一项派柜信息都没填 → 不出第 2 行（不编造）', () => {
+    const lines = formatLoadingList(container, items, 2).split('\n')
+    expect(lines[1]).toBe('本柜共 3 家依次装货，贵司排第 2 位（前面还有 1 家）')
+    expect(lines.some((l) => /送柜地点：|司机电话：|车牌：/.test(l))).toBe(false)
+  })
+  it('v1.30：送柜时间精确到分钟，月/日仍不带前导零', () => {
+    const lines = formatLoadingList(
+      { ...container, dispatchTime: '2026-12-09 22:17:09', dispatchPlace: '深圳王屋山理塘', driverPhone: '123', driverPlate: '粤B 2343' },
+      [items[1]],
+      2
+    ).split('\n')
+    expect(lines[0]).toBe('【装柜清单】柜号：TCLU1234567 / 12月9日 22:17送柜')
+    expect(lines[1]).toBe('送柜地点：深圳王屋山理塘    司机电话：123    车牌：粤B 2343')
+    expect(lines[2]).toBe('本柜共 1 家装货（贵司）')
+  })
+  it('v1.30：只有日期没有时分（历史数据 date 类型）→ 不写时间、照常出派柜信息', () => {
+    const lines = formatLoadingList({ ...container, dispatchTime: '2026-12-03', driverPlate: '浙B·12345' }, [items[1]], 2).split('\n')
+    expect(lines[0]).toBe('【装柜清单】柜号：TCLU1234567 / 12月3日送柜')
+    expect(lines[1]).toBe('车牌：浙B·12345')
+  })
+  it('v1.30：空白串当作没填（不写“送柜地点：  ”这种空壳）', () => {
+    const lines = formatLoadingList({ ...container, dispatchPlace: '', driverPhone: '  ', driverPlate: '粤B 2343' }, [items[1]], 2).split('\n')
+    expect(lines[1]).toBe('车牌：粤B 2343')
   })
 })

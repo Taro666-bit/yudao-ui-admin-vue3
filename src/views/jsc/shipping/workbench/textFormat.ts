@@ -115,9 +115,10 @@ export const formatCargoList = (
 /**
  * 装柜清单（发给某个供应商）：整柜完整装柜顺序表 + “贵司”标注；数量 = 本次装柜数，不含价格。
  * 按供应商分块，块顺序 = 装货顺序（supplierSort 升序，再 id）。
+ * 送柜信息（v1.30）：时间写到几点；送柜地点 / 司机电话 / 车牌取自柜子的【派柜信息】，没填的项不写、不编。
  */
 export const formatLoadingList = (
-  container: Pick<JscContainerDetailVO, 'containerNo' | 'dispatchTime'>,
+  container: Pick<JscContainerDetailVO, 'containerNo' | 'dispatchTime' | 'dispatchPlace' | 'driverPhone' | 'driverPlate'>,
   loadItems: Pick<JscContainerDetailVO, 'loadItems'>['loadItems'],
   supplierId: number
 ): string => {
@@ -132,9 +133,17 @@ export const formatLoadingList = (
   })
   const index = blocks.findIndex((b) => b.supplierId === supplierId)
   if (index < 0) return ''
-  // 03 示例写的是“12月3日”，月/日不带前导零
-  const [, mm, dd] = (container.dispatchTime || '').split(/[- T]/)
+  // 03 示例写的是“12月3日”，月/日不带前导零；v1.30 时间写到几点（供应商装货现场要按点到）
+  const [, mm, dd, hh, mi] = (container.dispatchTime || '').split(/[- T:]/)
   const date = mm && dd ? `${Number(mm)}月${Number(dd)}日` : '日期待定'
+  const time = hh && mi ? ` ${hh}:${mi}` : ''
+  // 派柜信息一行：只写填了的项（纯空格当没填），一项都没填就不出这一行（系统没有的数据不编造）
+  const has = (v?: string | null) => !!(v && v.trim())
+  const dispatch = [
+    has(container.dispatchPlace) ? `送柜地点：${container.dispatchPlace!.trim()}` : '',
+    has(container.driverPhone) ? `司机电话：${container.driverPhone!.trim()}` : '',
+    has(container.driverPlate) ? `车牌：${container.driverPlate!.trim()}` : ''
+  ].filter(Boolean)
   const rows = blocks.flatMap((b, i) =>
     b.items.map((item) => [
       String(i + 1),
@@ -149,7 +158,8 @@ export const formatLoadingList = (
       ? `本柜共 1 家装货（贵司）`
       : `本柜共 ${blocks.length} 家依次装货，贵司排第 ${index + 1} 位（前面还有 ${index} 家）`
   return [
-    `【装柜清单】柜号：${container.containerNo || '待定'} / ${date}送柜`,
+    `【装柜清单】柜号：${container.containerNo || '待定'} / ${date}${time}送柜`,
+    ...(dispatch.length ? [dispatch.join('    ')] : []),
     head,
     '',
     table(['序号', '供应商', 'SKU', '品名', '数量'], rows)
