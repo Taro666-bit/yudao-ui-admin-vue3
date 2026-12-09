@@ -100,6 +100,7 @@
           <!-- 报关境外收货人：只列“境外”的我方抬头；默认带出境外那条 -->
           <el-form-item label="报关境外收货人" prop="overseasConsigneeHeaderId">
             <ArchiveSelect
+              ref="overseasSelectRef"
               archive="ourHeader"
               v-model="formData.overseasConsigneeHeaderId"
               :filter="isOverseas"
@@ -134,10 +135,11 @@
 <script setup lang="ts">
 import { DICT_TYPE, getStrDictOptions } from '@/utils/dict'
 import * as VesselApi from '@/api/jsc/shipping/vessel'
-import type { JscVesselDetailVO, JscVesselFormVO } from '@/api/jsc/shipping/vessel'
+import type { JscVesselDetailVO } from '@/api/jsc/shipping/vessel'
 import type { JscArchiveVO } from '@/views/jsc/components/archiveRegistry'
 import ArchiveSelect from '@/views/jsc/components/ArchiveSelect.vue'
 import { useDirtyClose } from '@/views/jsc/components/useDirtyClose'
+import { buildVesselPayload, type ReleaseMethod, type VesselFormState } from './vesselFormPayload'
 
 /** 新建 / 编辑船讯（03 页签① 区块 1）：保存后左列表多一条并选中 */
 defineOptions({ name: 'JscVesselForm' })
@@ -148,15 +150,6 @@ const emit = defineEmits<{ success: [id?: number] }>()
 const dialogVisible = ref(false)
 const formLoading = ref(false)
 const formRef = ref()
-/** 表单状态：必填项在表单里允许先空着（el-form 校验），提交时已保证有值 */
-type VesselFormState = Omit<JscVesselFormVO, 'ourHeaderId' | 'consigneeId' | 'releaseMethod'> & {
-  ourHeaderId?: number
-  consigneeId?: number
-  /** 单选组不吃 null，表单里只用 undefined */
-  releaseMethod?: ReleaseMethod | undefined
-  overseasConsigneeHeaderId?: number | null
-}
-type ReleaseMethod = NonNullable<JscVesselFormVO['releaseMethod']>
 const formData = ref<VesselFormState>(emptyForm())
 
 /** 收货人下拉按目的国过滤（选了目的国才过滤，没选就全列） */
@@ -185,6 +178,7 @@ function emptyForm(): VesselFormState {
     pod: '',
     destCountry: '',
     ourHeaderId: undefined,
+    overseasConsigneeHeaderId: undefined,
     consigneeId: undefined,
     releaseMethod: undefined
   }
@@ -200,9 +194,30 @@ const open = (vessel?: JscVesselDetailVO) => {
       formData.value = { id, version, ...pickForm(rest) }
     } else {
       formData.value = emptyForm()
+      autoSelectFirstOverseas()
     }
     closeGuard.reset()
   })
+}
+
+const overseasSelectRef = ref<InstanceType<typeof ArchiveSelect>>()
+
+/**
+ * v1.29：新建船讯时「报关境外收货人」默认带出档案里第一条境外的抬头（和后端兜底取的那条一致，人一眼能看到存的是谁）。
+ * 只在新建 + 当前没选时生效：编辑照记录回填；等接口的这几百毫秒里用户已经手选了 / 关了弹窗就不抢；
+ * 档案里没有境外的抬头 → 不动（后端会报"缺境外抬头"）。
+ */
+const autoSelectFirstOverseas = async () => {
+  await nextTick()
+  const select = overseasSelectRef.value
+  if (!select) return
+  await select.whenLoaded
+  if (!dialogVisible.value || formData.value.id != null || formData.value.overseasConsigneeHeaderId != null) return
+  const firstId = select.getFirstOptionId()
+  if (firstId == null) return
+  formData.value.overseasConsigneeHeaderId = firstId
+  // 带出是系统干的，不算"用户填过"：重新记快照，否则他什么都没填点关闭也会问"不会保存？"
+  closeGuard.reset()
 }
 
 /** 只带入参里的字段（不把 containers / providers / progress 等塞进表单） */
@@ -232,14 +247,13 @@ const submitForm = async () => {
   await formRef.value?.validate()
   formLoading.value = true
   try {
-    const { overseasConsigneeHeaderId, ...rest } = formData.value
-    // 境外收货人：新建不传（后端取 OVERSEAS 那条）；编辑允许改成档案里其它境外的抬头
-    const base = { ...rest, ourHeaderId: rest.ourHeaderId!, consigneeId: rest.consigneeId! } as JscVesselFormVO
-    const data: JscVesselFormVO =
-      rest.id && overseasConsigneeHeaderId ? { ...base, overseasConsigneeHeaderId } : base
-    const newId = rest.id ? undefined : await VesselApi.createVessel(data)
-    if (rest.id) await VesselApi.updateVessel(data)
-    message.success(rest.id ? '编辑成功' : '新建成功')
+    // v1.29：报关境外收货人新建也传——弹窗里选了哪条就存哪条（原来新建不传、后端一律取第一条，那个格子选了白选）。
+    // 留空时后端兜底取"境外"第一条
+    const data = buildVesselPayload(formData.value)
+    const isEdit = formData.value.id != null
+    const newId = isEdit ? undefined : await VesselApi.createVessel(data)
+    if (isEdit) await VesselApi.updateVessel(data)
+    message.success(isEdit ? '编辑成功' : '新建成功')
     dialogVisible.value = false
     emit('success', newId)
   } finally {

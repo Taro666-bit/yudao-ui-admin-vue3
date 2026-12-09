@@ -177,7 +177,7 @@ export interface JscVesselDetailVO extends JscVesselVO {
   progress: JscVesselProgressVO
 }
 
-/** 船讯入参（§3.1.1；overseasConsigneeHeaderId 新建不传，后端取境外那条；编辑可传） */
+/** 船讯入参（§3.1.1；overseasConsigneeHeaderId 新建 / 编辑都可传，传了就用传的（v1.29），不传新建取境外第一条、编辑沿用） */
 export interface JscVesselFormVO {
   id?: number
   version?: number
