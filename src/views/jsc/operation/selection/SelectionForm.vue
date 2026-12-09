@@ -22,7 +22,8 @@
         </el-col>
         <el-col :span="8">
           <el-form-item label="项目" prop="projectId">
-            <ArchiveSelect archive="project" v-model="formData.projectId" />
+            <!-- v1.23：能选的项目只有 1 个 → 打开弹窗自动带出（open() 里 reload 后判，见 autoSelectSingleProject） -->
+            <ArchiveSelect ref="projectSelectRef" archive="project" v-model="formData.projectId" />
           </el-form-item>
         </el-col>
         <el-col :span="8">
@@ -31,14 +32,16 @@
             <ArchiveSelect archive="category" v-model="formData.categoryId" plus-new />
           </el-form-item>
         </el-col>
-        <!-- 目标店铺（v1.4）：选填；选了才能定「国家 + 平台」自动算利润。只列本项目的店铺 -->
+        <!-- 目标店铺（v1.4）：选填；选了才能定「国家 + 平台」自动算利润。
+             v1.23：只列所选项目下、绑定运营员工是提交人本人的店；不自动填（选填，选不选他自己定） -->
         <el-col :span="8">
           <el-form-item label="目标店铺（选填）" prop="shopId">
             <ArchiveSelect
               v-model="formData.shopId"
               archive="shop"
-              :filter="(item) => !formData.projectId || item.projectId === formData.projectId"
-              :placeholder="formData.projectId ? '选了自动算利润' : '先选项目'"
+              :filter="myShopFilter"
+              :placeholder="shopPlaceholder"
+              :no-data-text="shopNoDataText"
               :disabled="!formData.projectId"
               clearable
               @change="onShopSelected"
@@ -307,6 +310,7 @@ import * as ShopApi from '@/api/jsc/basedata/shop'
 import type { JscShopVO } from '@/api/jsc/basedata/shop'
 import { DICT_TYPE, getDictLabel } from '@/utils/dict'
 import { hasPermission } from '@/directives/permission/hasPermi'
+import { useUserStore } from '@/store/modules/user'
 import OuterPackFields from '@/views/jsc/components/OuterPackFields.vue'
 import ArchiveSelect from '@/views/jsc/components/ArchiveSelect.vue'
 import { useDirtyClose } from '@/views/jsc/components/useDirtyClose'
@@ -316,6 +320,10 @@ import { useProfitCalc } from './useProfitCalc'
 defineOptions({ name: 'JscSelectionForm' })
 
 const message = useMessage()
+
+/** v1.23：目标店铺只列绑定运营员工是提交人本人的店 → 拿当前登录人编号比对 */
+const currentUserId = useUserStore().getUser.id
+const projectSelectRef = ref<InstanceType<typeof ArchiveSelect>>()
 
 const dialogVisible = ref(false)
 const dialogTitle = ref('提交选品')
@@ -389,6 +397,9 @@ const selectedShop = ref<JscShopVO | null>(null)
  * 没权限就不调，标签退回「站点币种」；利润自动算走 `calc-profit`（只要 selection:submit），不受影响。
  */
 const canReadProfitParam = hasPermission(['jsc:profit-param:query'])
+// v1.22：读店铺详情 /jsc/shop/get 要 jsc:shop:query（12-04 误收过，运营员工点【编辑】一开弹窗就弹「没有该操作权限」）。
+// 没权限时退回 list-simple（登录即可、按项目隔离）按 id 找同一条，标签照常显示国家 / 平台，不弹红
+const canReadShop = hasPermission(['jsc:shop:query'])
 const shopCurrency = ref('')
 const siteCurrency = computed(() => profit.result.value?.currency || shopCurrency.value || '')
 
@@ -425,6 +436,56 @@ watch(
     }
   }
 )
+
+// ---------- v1.23：项目只有一个可选时自动带出；店铺只列本人名下的店 ----------
+/** 编辑回填期间记下记录里的店铺编号，下面的过滤放它进选项 */
+const editingShopId = ref<number | undefined>(undefined)
+/**
+ * 店铺下拉的过滤：所选项目下 + 绑定运营员工是当前登录人。
+ * 没选项目时下拉是 disabled 的，这里返回什么都不会展示，照旧放行（保持和 v1.20 一样的写法）。
+ * 编辑回填的店可能不在本人名下（老数据 / 别人代提的记录）—— el-select 的值不在选项里时只会显示一个数字 id，
+ * 所以把"记录里已选中的那条"也放进选项；利润核算卡片的 国家 · 平台 标签另由 selectedShop 显示，不依赖这里。
+ */
+const myShopFilter = (item: JscShopVO) => {
+  if (!formData.value.projectId) return true
+  if (item.projectId !== formData.value.projectId) return false
+  // 编辑回填：记录里已有的店照常留在选项里（否则 el-select 只显示一个数字 id）
+  if (editingShopId.value && item.id === editingShopId.value) return true
+  return item.operatorUserId === currentUserId
+}
+
+const shopPlaceholder = computed(() => {
+  if (!formData.value.projectId) return '先选项目'
+  return '选填，选了自动算利润'
+})
+/** 名下没有店时下拉里的一句话（下拉点开是空的，得说清楚为什么） */
+const shopNoDataText = computed(() =>
+  currentUserId ? '你名下还没有店铺，请联系主管在「店铺」页绑定' : '没有可选的店铺'
+)
+
+/**
+ * 项目能选的只有 1 个 → 自动带出（v1.23，Taro 定）。
+ * 只在"新建 + 当前没选 + 恰好 1 项"时生效：编辑模式照记录回填；2 个及以上照旧手选；0 项不动（必填校验会拦）。
+ * 时序（12-09 探针实证）：弹窗内容每次打开都是重新挂载的，open() 里这一刻 projectSelectRef 还没绑上，
+ * 要先 nextTick；ArchiveSelect 自己 onMounted 会取一次项目列表，等它那次（whenLoaded）就够，不另打接口。
+ */
+const autoSelectSingleProject = async () => {
+  if (editId.value != null) return
+  await nextTick()
+  const select = projectSelectRef.value
+  if (!select) return
+  await select.whenLoaded
+  // 等接口的这几百毫秒里用户可能已经手选了 / 关了弹窗：有人动过就不抢
+  if (!dialogVisible.value || formData.value.projectId || editId.value != null) return
+  if (select.getOptionCount() !== 1) return
+  const firstId = select.getFirstOptionId()
+  if (firstId != null) {
+    formData.value.projectId = firstId
+    // 带出是系统干的，不算"用户填过"：重新记快照，否则他什么都没填点关闭也会问"不会保存？"
+    closeGuard.reset()
+  }
+}
+
 /** ArchiveSelect 的 change 直接吐整条记录（含国家 / 平台），不用再查 */
 const onShopSelected = async (record: Record<string, any> | undefined) => {
   selectedShop.value = (record as JscShopVO | undefined) ?? null
@@ -467,13 +528,50 @@ const profitHint = computed(() => {
   return '选了目标店铺、填齐长宽高和两个价，毛利率和回报率自动算；不选店铺就手填。'
 })
 
+/**
+ * 编辑回填用：按 id 拿一条店铺记录，给「利润核算」标签显示 国家 · 平台 · 汇率。
+ * v1.22：有 jsc:shop:query 走详情接口；没有就退回 list-simple（登录即可、已按可见项目过滤）里按 id 找。
+ * 两步都拿不到（店铺被停用 / 不在自己可见项目）就只显示店铺名，不报错不挡编辑。
+ */
+const loadShopForEdit = async (shopId: number) => {
+  let shop: JscShopVO | undefined
+  try {
+    if (canReadShop) {
+      shop = await ShopApi.getShop(shopId)
+    } else {
+      const list = await ShopApi.getSimpleShopList()
+      shop = list.find((item) => item.id === shopId)
+    }
+  } catch {
+    // 拿不到店铺记录不挡编辑，标签退回「未选店铺」
+  }
+  selectedShop.value = shop ?? null
+  // v1.20：没 jsc:profit-param:query 不调参数接口（运营员工），标签退回「站点币种」
+  if (canReadProfitParam && shop?.countryCode && shop.platformCode && formData.value.projectId) {
+    try {
+      const param = await BaseParamApi.getProfitParam({
+        projectId: formData.value.projectId,
+        countryCode: shop.countryCode,
+        platformCode: shop.platformCode
+      })
+      shopCurrency.value = param.currency || ''
+    } catch {
+      // 拿不到币种就用「预计售价（站点币种）」，不报错
+    }
+  }
+}
+
 /** 打开弹窗：不传 id = 新建提交；传 id = 编辑选品记录（回填后重算一次利润，不解析 paramSnapshot） */
 const open = async (id?: number) => {
   editId.value = id
   dialogTitle.value = id == null ? '提交选品' : '编辑选品记录'
   dialogVisible.value = true
   resetForm()
-  if (id == null) return
+  // v1.23：新建时能选的项目只有 1 个 → 自动带出（不 await：不想让弹窗转圈等接口，带出是静默的）
+  if (id == null) {
+    autoSelectSingleProject()
+    return
+  }
   formLoading.value = true
   restoring.value = true
   try {
@@ -497,26 +595,12 @@ const open = async (id?: number) => {
       roi: data.roi ?? undefined,
       profitFileUrl: data.profitFileUrl || ''
     }
+    // v1.23：记录里的店铺照常留在下拉选项里（即使不在本人名下），否则 el-select 只显示一个数字 id
+    editingShopId.value = formData.value.shopId
     closeGuard.reset()
     // 编辑时店铺标签（国家 · 平台 · 汇率）要显示：按 shopId 捞店铺记录（失败不挡编辑）
     if (formData.value.shopId) {
-      ShopApi.getShop(formData.value.shopId)
-        .then((shop) => {
-          selectedShop.value = shop
-          // v1.20：没 jsc:profit-param:query 不调参数接口（运营员工），标签退回「站点币种」
-          if (canReadProfitParam && shop.countryCode && shop.platformCode && formData.value.projectId) {
-            return BaseParamApi.getProfitParam({
-              projectId: formData.value.projectId,
-              countryCode: shop.countryCode,
-              platformCode: shop.platformCode
-            })
-          }
-          return null
-        })
-        .then((param) => {
-          if (param) shopCurrency.value = param.currency || ''
-        })
-        .catch(() => {})
+      loadShopForEdit(formData.value.shopId)
     }
     // 编辑回填：记录里的毛利率 / 回报率已在框里；有店铺就重算一次让「利润核算」明细区显出来。
     // 手填（MANUAL / 没店铺）时不跑接口，明细不显是对的（记录里也只有两个率有值）。
@@ -579,6 +663,7 @@ const submitForm = async () => {
 
 const resetForm = () => {
   formData.value = defaultFormData()
+  editingShopId.value = undefined
   formRef.value?.clearValidate()
   closeGuard.reset()
   selectedShop.value = null

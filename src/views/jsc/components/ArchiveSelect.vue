@@ -28,7 +28,7 @@
         :placeholder="placeholder"
         :disabled="disabled"
         :loading="loading"
-        :no-data-text="noMatchText"
+        :no-data-text="noDataText || noMatchText"
         @change="onChange"
         @visible-change="onVisibleChange"
       >
@@ -92,6 +92,11 @@ const props = withDefaults(
     params?: Record<string, any>
     /** 取回来后在本地再过滤一道（如店铺只列某个项目下的） */
     filter?: (item: JscArchiveVO) => boolean
+    /**
+     * 下拉为空时显示的话（v1.23）。不传 = 用原来的 noMatchText（搜索不到 / 请联系管理员添加）；
+     * 传了就整个盖掉——给「过滤后确实没有可选项」的场合说一句更贴切的话（如"你名下还没有店铺"）
+     */
+    noDataText?: string
   }>(),
   {
     modelValue: undefined,
@@ -101,7 +106,8 @@ const props = withDefaults(
     disabled: false,
     clearable: true,
     params: undefined,
-    filter: undefined
+    filter: undefined,
+    noDataText: undefined
   }
 )
 
@@ -188,7 +194,16 @@ const loadList = async () => {
     loading.value = false
   }
 }
-defineExpose({ reload: loadList })
+/** v1.23：父组件要知道"过滤后到底有几项可选、第一项是谁"（如提交选品弹窗：项目只有 1 个就自动带出）。只读，不给改 */
+const getOptionCount = () => filteredOptions.value.length
+const getFirstOptionId = (): number | undefined => filteredOptions.value[0]?.id
+/**
+ * v1.23：首次挂载那次取数的 promise。父组件要等"选项到了"再判（await 它），不用自己再 reload 打一次接口。
+ * 只保证首次；params 变化触发的重取不在这里。
+ */
+let resolveLoaded: () => void = () => {}
+const whenLoaded = new Promise<void>((resolve) => { resolveLoaded = resolve })
+defineExpose({ reload: loadList, getOptionCount, getFirstOptionId, whenLoaded })
 
 /** +新建保存后：重新取数，自动选中刚建的那条（被筛选条件挡在下拉外的，也补进选项里，免得只显示 id） */
 const onCreated = async (record: JscArchiveVO) => {
@@ -201,5 +216,8 @@ const onCreated = async (record: JscArchiveVO) => {
 }
 
 watch(() => props.params, loadList, { deep: true })
-onMounted(loadList)
+onMounted(async () => {
+  await loadList()
+  resolveLoaded()
+})
 </script>
