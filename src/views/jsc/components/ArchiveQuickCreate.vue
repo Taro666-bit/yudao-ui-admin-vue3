@@ -1,12 +1,13 @@
 <template>
-  <!-- 【+新建】档案小弹窗（480px）：带该档案的全部必填项（第 16 批 #1 选 B），保存后把新建的那条 emit 出去 -->
+  <!-- 【+新建】档案小弹窗（480px）：带该档案的全部必填项（第 16 批 #1 选 B），保存后把新建的那条 emit 出去
+       2026-12-09：label-width 100 → 110，「用在哪些国家」6 个字 + 必填星号刚好超 100 折成两行 -->
   <Dialog
     v-model="dialogVisible"
     :title="`新建${JSC_ARCHIVE_TITLE[archive]}`"
     width="480px"
     :before-close="closeGuard.beforeClose"
   >
-    <el-form ref="formRef" :model="formData" :rules="formRules" label-width="100px">
+    <el-form ref="formRef" :model="formData" :rules="formRules" label-width="110px">
       <el-form-item :label="nameLabel" :prop="nameProp">
         <el-input
           v-model="formData[nameProp]"

@@ -1,12 +1,14 @@
 <template>
-  <!-- 新建 / 编辑船讯弹窗（表单弹窗 720px；字段 = 03 页签① 船讯信息表） -->
+  <!-- 新建 / 编辑船讯弹窗（表单弹窗 860px；字段 = 03 页签① 船讯信息表） -->
   <Dialog
     v-model="dialogVisible"
     :title="formData.id ? '编辑船讯' : '新建船讯'"
-    width="720px"
+    width="860px"
     :before-close="closeGuard.beforeClose"
   >
-    <el-form ref="formRef" :model="formData" :rules="rules" label-width="130px">
+    <!-- 2026-12-09 版式修正：日期时间框要放 "YYYY-MM-DD HH:mm:ss"，一行塞 3 列只剩 75px 被截；
+         改为一行 2 列；放货方式独占一行（两个单选和截关挤一列会换行重叠）。标签 140px 容下「报关境外收货人」 -->
+    <el-form ref="formRef" :model="formData" :rules="rules" label-width="140px">
       <el-row :gutter="16">
         <el-col :span="12">
           <el-form-item label="船名/航次" prop="voyage">
@@ -36,51 +38,51 @@
             <el-input v-model="formData.pod" />
           </el-form-item>
         </el-col>
-        <el-col :span="8">
+        <el-col :span="12">
           <el-form-item label="装货日期" prop="loadingDate">
             <el-date-picker v-model="formData.loadingDate" type="date" value-format="YYYY-MM-DD" class="!w-1/1" />
           </el-form-item>
         </el-col>
-        <el-col :span="8">
+        <el-col :span="12">
           <el-form-item label="开船日期" prop="etd">
             <el-date-picker v-model="formData.etd" type="date" value-format="YYYY-MM-DD" class="!w-1/1" />
           </el-form-item>
         </el-col>
-        <el-col :span="8">
+        <el-col :span="12">
           <el-form-item label="到港日期" prop="eta">
             <el-date-picker v-model="formData.eta" type="date" value-format="YYYY-MM-DD" class="!w-1/1" />
           </el-form-item>
         </el-col>
         <el-col :span="24">
           <!-- 5 个截止时间：可后补；从订舱确认书抄 -->
-          <div class="mb-6px text-13px text-gray-500">截止时间（可后补，从订舱确认书抄）</div>
+          <div class="mb-6px mt-4px text-13px text-gray-500">截止时间（可后补，从订舱确认书抄）</div>
         </el-col>
-        <el-col :span="8">
+        <el-col :span="12">
           <el-form-item label="开港" prop="openTime">
             <el-date-picker v-model="formData.openTime" type="datetime" value-format="YYYY-MM-DD HH:mm:ss" class="!w-1/1" />
           </el-form-item>
         </el-col>
-        <el-col :span="8">
+        <el-col :span="12">
           <el-form-item label="截单" prop="siDeadline">
             <el-date-picker v-model="formData.siDeadline" type="datetime" value-format="YYYY-MM-DD HH:mm:ss" class="!w-1/1" />
           </el-form-item>
         </el-col>
-        <el-col :span="8">
+        <el-col :span="12">
           <el-form-item label="截 VGM" prop="vgmDeadline">
             <el-date-picker v-model="formData.vgmDeadline" type="datetime" value-format="YYYY-MM-DD HH:mm:ss" class="!w-1/1" />
           </el-form-item>
         </el-col>
-        <el-col :span="8">
+        <el-col :span="12">
           <el-form-item label="截港" prop="cyDeadline">
             <el-date-picker v-model="formData.cyDeadline" type="datetime" value-format="YYYY-MM-DD HH:mm:ss" class="!w-1/1" />
           </el-form-item>
         </el-col>
-        <el-col :span="8">
+        <el-col :span="12">
           <el-form-item label="截关" prop="customsDeadline">
             <el-date-picker v-model="formData.customsDeadline" type="datetime" value-format="YYYY-MM-DD HH:mm:ss" class="!w-1/1" />
           </el-form-item>
         </el-col>
-        <el-col :span="8">
+        <el-col :span="12">
           <el-form-item label="放货方式" prop="releaseMethod">
             <el-radio-group v-model="formData.releaseMethod">
               <el-radio value="TELEX">电放</el-radio>
