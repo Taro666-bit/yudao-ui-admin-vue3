@@ -47,7 +47,7 @@
 
       <div class="jsc-workbench__body">
         <VesselPanel v-if="activeTab === 'vessel'" :vessel="vessel" @edit-vessel="openVesselForm(vessel!)" @create-vessel="openVesselForm()" @refresh="refreshAll" @go-container="goContainer" />
-        <LoadingPanel v-else-if="activeTab === 'loading' && vessel" :vessel="vessel" @refresh="refreshAll" @go-tab="switchTab" />
+        <LoadingPanel v-else-if="activeTab === 'loading' && vessel" :vessel="vessel" @refresh="refreshAll" @go-tab="switchTab" @check-pending="(id) => (keepAliveId = id)" @follow-ready="followToReady" />
         <CustomsPanel v-else-if="activeTab === 'customs'" ref="customsRef" @reload="refreshAll" />
         <VoyagePanel v-else-if="activeTab === 'voyage'" :vessel="vessel" @reload="refreshAll" @goto="switchTab" />
         <FeePanel v-else-if="activeTab === 'fee'" />
@@ -107,6 +107,28 @@ const activeKey = ref<number | 'waiting'>(store.currentVesselId ?? 'waiting')
 const waitingSummary = ref<{ warehouseCount: number; volumeTotal: number } | undefined>()
 const activeTab = ref<WorkbenchTab>(tabFromRoute(route.path, route.query.tab as string | undefined))
 const listTab = ref<JscVesselListTab>('waitLoad')
+
+/**
+ * 核对完最后一个柜子 → 跟着这条船走（2026-12-09 v1.28，Taro 拍板）：
+ * 核完柜子整条船从「待装柜」挪去「待出运」页签，原 v1.5 规则会把它退回「待装柜货物」、右栏整个换掉，看着很突兀。
+ * 现在：左栏切到「待出运」页签（这条船继续高亮）、activeKey 不动（右栏原地不动、还在「装柜与核对」）。
+ * keepAliveId 由 LoadingPanel 在核对成功那一刻设上（check-pending），onListLoaded 这一轮刷新就算「待出运」里也没找到
+ * （被筛掉 / 分页不在当前页），也不退回；找到它或 5 秒后清掉标记，之后的切页签 / 筛选照旧按 v1.5 走。
+ */
+const keepAliveId = ref<number | null>(null)
+let keepAliveTimer: ReturnType<typeof setTimeout> | null = null
+const clearKeepAlive = () => {
+  keepAliveId.value = null
+  if (keepAliveTimer) {
+    clearTimeout(keepAliveTimer)
+    keepAliveTimer = null
+  }
+}
+const followToReady = (vesselId: number) => {
+  keepAliveId.value = vesselId
+  // VesselList 内部 tab 只在挂载时读一次 props，父组件改 listTab 传不进去 → 必须调它的 switchTab（它自己 getList 并 emit 回来同步 listTab）
+  listRef.value?.switchTab('ready')
+}
 
 /** 从快捷入口「报关」进来：排序自动切成“按报关进度”，并落到「报关」页签；进页签③就调一次 /jsc/customs/get（任务书 §3.7～3.12 数据流）。
  *  放在 watch 而不是只放 switchTab：从菜单「报关（快捷）」直达时 activeTab 初值就是 customs、没经过 switchTab，面板挂载后没人调 load 会一直停在占位。
@@ -168,7 +190,16 @@ const onListLoaded = (list: JscVesselVO[]) => {
   }
   // v1.5：不再自动选第一条船讯——进页面默认停在「待装柜货物」。
   // 选中的船讯不在当前列表页里（切了页签 / 删了）→ 回到「待装柜货物」，不乱跳到别的船。
-  if (typeof activeKey.value === 'number' && !list.some((v) => v.id === activeKey.value)) {
+  // v1.28：刚核对完的这条船例外——它可能整条挪去了「待出运」（左栏正在切过去接它），这一轮不退回；
+  //        要么在「待出运」里找到它（清掉标记、正常高亮），要么没找到（被筛掉 / 分页不在当前页）也保持选中、右栏不动，
+  //        标记留给 keepAliveTimer 几秒后清，之后的切页签 / 筛选照旧按 v1.5 走。
+  const keepAliveHit = typeof activeKey.value === 'number' && keepAliveId.value === activeKey.value
+  const inList = typeof activeKey.value === 'number' && list.some((v) => v.id === activeKey.value)
+  if (keepAliveHit) {
+    if (inList) clearKeepAlive()
+    else if (!keepAliveTimer) keepAliveTimer = setTimeout(clearKeepAlive, 5000)
+  }
+  if (typeof activeKey.value === 'number' && !inList && !keepAliveHit) {
     activeKey.value = 'waiting'
   }
 }

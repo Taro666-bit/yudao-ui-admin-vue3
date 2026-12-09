@@ -68,6 +68,16 @@
       </el-table>
     </div>
 
+    <!-- 提前提示（2026-12-09 v1.28）：首次核对、这是该提单号下最后一个待核对柜子 → 确定前先打招呼（只提醒不拦） -->
+    <el-alert
+      v-if="showLastUncheckedTip"
+      type="warning"
+      :closable="false"
+      show-icon
+      title="这是本提单号下最后一个待核对的柜子，确定后这条船讯的柜子将全部待出运"
+      class="mb-12px"
+    />
+
     <!-- 重新核对：截单已提交过时，确定后截单资料回到“待重新提交” -->
     <el-alert
       v-if="isRecheck && blSiStatus === 'SUBMITTED'"
@@ -88,11 +98,13 @@
 <script setup lang="ts">
 import * as ContainerApi from '@/api/jsc/shipping/container'
 import type { JscContainerDetailVO, JscLoadItemVO } from '@/api/jsc/shipping/container'
+import type { JscVesselDetailVO } from '@/api/jsc/shipping/vessel'
 import { JscSettleMethodEnum } from '@/api/jsc/purchase/order'
 import JscStatusTag from '@/views/jsc/components/JscStatusTag.vue'
 import { formatNumber } from '@/views/jsc/components/format'
 import { useDirtyClose } from '@/views/jsc/components/useDirtyClose'
 import { overLimit, overLimitText } from './checkLimit'
+import { buildCheckDoneMsg, isLastUncheckedOfBl } from '../checkFollow'
 
 /** 核对弹窗里的一行 */
 type CheckRow = Pick<
@@ -124,6 +136,7 @@ const dialogVisible = ref(false)
 const loading = ref(false)
 const isRecheck = ref(false)
 const container = ref<JscContainerDetailVO>()
+const vessel = ref<Pick<JscVesselDetailVO, 'status' | 'containers'>>()
 const blSiStatus = ref<JscContainerDetailVO['blSiStatus']>(null)
 const feedbackText = ref('')
 const rows = ref<CheckRow[]>([])
@@ -147,6 +160,22 @@ const blocks = computed(() => {
   })
   return out
 })
+
+/** 核对成功后页面要不要跟着切「待出运」（v1.28）：按"当前柜核完变待出运"预判——同船其它柜子都已是待出运才跟 */
+const shouldFollowAfterCheck = computed(() => {
+  const cs = vessel.value?.containers ?? []
+  return (cs.length ?? 0) > 0 && cs.every((c) => c.id === container.value?.id || c.status === 'READY')
+})
+
+/** 提前提示（v1.28）：首次核对 + 该提单号下最后一个待核对柜子（重新核对不显示） */
+const showLastUncheckedTip = computed(() =>
+  isLastUncheckedOfBl({
+    isRecheck: isRecheck.value,
+    vesselStatus: vessel.value?.status,
+    containers: vessel.value?.containers ?? [],
+    containerId: container.value?.id ?? 0
+  })
+)
 
 const settleMethodText = (method?: string | null) =>
   method === JscSettleMethodEnum.BUYOUT ? '买单' : method === JscSettleMethodEnum.NORMAL ? '正报' : '-'
@@ -174,9 +203,14 @@ const overLedger = (row: CheckRow) =>
   !!row.needInspection && row.ledgerQty != null && row.actualQty != null && row.actualQty > row.ledgerQty
 const overLedgerText = (row: CheckRow) => `超过商检底账数量 ${formatNumber(row.ledgerQty)}，报关时会被拦住，请先重新生成商检单加量`
 
-/** 打开：传柜子详情 + 是否重新核对 */
-const open = (payload: { container: JscContainerDetailVO; isRecheck: boolean }) => {
+/** 打开：传柜子详情 + 是否重新核对；vessel = 这条船（状态 + 柜子列表），提前提示要知道同提单号下还有没有待核对的柜子（v1.28） */
+const open = (payload: {
+  container: JscContainerDetailVO
+  isRecheck: boolean
+  vessel: Pick<JscVesselDetailVO, 'status' | 'containers'>
+}) => {
   container.value = payload.container
+  vessel.value = payload.vessel
   isRecheck.value = payload.isRecheck
   blSiStatus.value = payload.container.blSiStatus ?? null
   feedbackText.value = ''
@@ -230,10 +264,11 @@ const submitForm = async () => {
     dialogVisible.value = false
     // 响应行 diffQty = actual − 本次装柜数（后端 load 行口径），不是“本次基线差”：重核不变时它非 0、能如实提示
     const diffCount = result.rows.filter((r) => r.diffQty !== 0).length
-    const lines = [isRecheck.value ? '重新核对已保存' : '核对完成，柜子状态 = 待出运']
-    if (diffCount) lines.push(`${diffCount} 行和本次装柜数不一致`)
-    if (result.siNeedResubmit) lines.push('这个提单号的截单已回到“待重新提交”，请【重新提交截单】')
-    message.success(lines.join('；'))
+    // v1.28：这条船的柜子核完全部待出运 → 页面跟着切到「待出运」（LoadingPanel 用刷新后的详情再判一次，这里只按当前数据预估提示语）
+    const followed = shouldFollowAfterCheck.value
+    message.success(
+      buildCheckDoneMsg({ isRecheck: isRecheck.value, followed, diffCount, siNeedResubmit: result.siNeedResubmit })
+    )
     emit('success', result)
   } finally {
     loading.value = false

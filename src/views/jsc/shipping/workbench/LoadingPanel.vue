@@ -155,6 +155,7 @@
 
 <script setup lang="ts">
 import * as ContainerApi from '@/api/jsc/shipping/container'
+import * as VesselApi from '@/api/jsc/shipping/vessel'
 import type {
   JscContainerDetailVO,
   JscLoadItemVO,
@@ -172,6 +173,7 @@ import CheckDialog from './dialogs/CheckDialog.vue'
 import SiDialog from './dialogs/SiDialog.vue'
 import LoadingListPopover from './dialogs/LoadingListPopover.vue'
 import { formatLoadingList, useCopyText } from './textFormat'
+import { shouldFollowToReady } from './checkFollow'
 
 /**
  * 页签 ② 装柜与核对（03 v1.5）：提单号 → 柜子 → 供应商块 → 行。原 A 区「待装柜货物」已拎到左栏顶部固定项（WaitingCargoPanel）。
@@ -181,7 +183,14 @@ defineOptions({ name: 'JscLoadingPanel' })
 
 /** v1.5：父组件只在左栏选中某条船讯时才渲染本面板（v-else），所以 vessel 必有 */
 const props = defineProps<{ vessel: JscVesselDetailVO }>()
-const emit = defineEmits<{ refresh: []; 'go-tab': [tab: 'vessel' | 'voyage'] }>()
+const emit = defineEmits<{
+  refresh: []
+  'go-tab': [tab: 'vessel' | 'voyage']
+  /** 刚核对了这条船的柜子，父组件先记住（v1.28）：这轮刷新左栏可能把它挪去「待出运」了，别按 v1.5 退回待装柜货物 */
+  'check-pending': [vesselId: number]
+  /** 核对后这条船的柜子全部待出运 → 父组件跟着切「待出运」页签、保持选中（v1.28） */
+  'follow-ready': [vesselId: number]
+}>()
 
 const message = useMessage()
 const { copyText } = useCopyText()
@@ -316,17 +325,26 @@ const handleDispatch = async (c: JscContainerVO) => {
   dispatchDialogRef.value?.open({ container: detail, vgmDeadline: props.vessel.vgmDeadline })
 }
 
-/** 【核对】/【重新核对】：拉详情 → 弹窗 */
+/** 【核对】/【重新核对】：拉详情 → 弹窗（把这条船也带上，弹窗要知道同提单号下还有没有待核对的柜子，v1.28） */
 const handleCheck = async (c: JscContainerVO, isRecheck: boolean) => {
   const detail = await ContainerApi.getContainerDetail(c.id)
   details[c.id] = detail
-  checkDialogRef.value?.open({ container: detail, isRecheck })
+  checkDialogRef.value?.open({ container: detail, isRecheck, vessel: props.vessel })
 }
 
+/**
+ * 核对成功（v1.28）：先让父组件记住"刚核完的是这条船"（这轮刷新左栏可能已经把它挪去「待出运」，别退回待装柜货物），
+ * 再刷新船讯详情，按刷新后的真实状态判"这条船的柜子是不是全部待出运"——
+ * 是 → 告诉父组件"跟着这条船走"（左栏切到「待出运」页签、保持选中、右栏不动）；不是 → 父组件这一轮刷新本来就能在「待装柜」里找到它。
+ */
 const onChecked = () => {
-  refreshAll()
+  emit('check-pending', props.vessel.id)
+  emit('refresh')
   // 核对后柜子状态变了，详情要重拉
   openContainers.value.forEach((id) => loadDetail(id))
+  VesselApi.getVessel(props.vessel.id).then((fresh) => {
+    if (shouldFollowToReady(fresh)) emit('follow-ready', fresh.id)
+  })
 }
 
 /** 【截单】/【重新提交截单】 */
