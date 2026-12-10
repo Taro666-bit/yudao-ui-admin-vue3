@@ -8,7 +8,7 @@ export type JscShipPlanTab =
   | 'shipped' // 已出货
   | 'finished' // 已出完
   | 'closed' // 已关闭
-  | 'bulk' // 散货单（前端页签名；走 bulk-order/page，不走 ship-plan/page）
+  | 'bulk' // 直发单（前端页签名；v1.32 前叫“散货单”；走 bulk-order/page，不走 ship-plan/page）
 
 /** 出货计划行 = 采购单行（任务书 §3.2 JscShipPlanItemRespVO；不含税点、账期、定金余额） */
 export interface JscShipPlanItemVO {
@@ -27,10 +27,10 @@ export interface JscShipPlanItemVO {
   productId: number
   productSku?: string
   productName?: string
-  settleMethod?: string | null
+  settleMethod?: string | null // 结算方式（取采购单单头，v1.32）
   qty: number // 采购数
   shippedQty: number // 已出数
-  bulkQty: number // 已走散货数
+  bulkQty: number // 已走直发数
   loadedQty: number // 已装柜数
   waitQty: number // 待出数
   waitLoadQty: number // 待装柜数
@@ -52,10 +52,17 @@ export interface JscShipPlanCountVO {
 export interface JscShipReqVO {
   items: { itemId: number; qty: number; price?: number; readyDate?: string }[]
   isBulk?: boolean
-  bulkInfo?: { forwarderId?: number | null; amount?: number | null; eta?: string | null; remark?: string | null }
+  /** 直发单字段；除备注外都可留空后补。运输方式 v1.32 加（AIR 空运 / SEA_LCL 海运拼箱 / LAND 陆运，可空） */
+  bulkInfo?: {
+    forwarderId?: number | null
+    amount?: number | null
+    transportMethod?: string | null
+    eta?: string | null
+    remark?: string | null
+  }
 }
 
-/** 出货缺项类型（散货结算单草稿的缺项） */
+/** 出货缺项类型（直发结算单草稿的缺项；v1.32 前叫“散货结算单”） */
 export type JscMissingFieldType = 'INVOICE_TITLE' | 'CN_NAME'
 
 /** 出货响应（任务书 §3.2.2） */
@@ -102,7 +109,7 @@ export const updateShipPlanReadyDate = (data: { itemId: number; readyDate: strin
   return request.put({ url: '/jsc/ship-plan/ready-date', data })
 }
 
-// 出货（isBulk = true 走散货；服务端再判 ship-bulk 权限）
+// 出货（isBulk = true 走货代直发；服务端再判 ship-bulk 权限）
 export const shipPlan = (data: JscShipReqVO): Promise<JscShipRespVO> => {
   return request.put({ url: '/jsc/ship-plan/ship', data })
 }

@@ -1,6 +1,6 @@
 import request from '@/config/axios'
 
-/** 结算方式（04 表 20 settle_method） */
+/** 结算方式（v1.32 起在采购单单头，整张单一个值；行上的 settleMethod 是遗留列，前端不再读写） */
 export enum JscSettleMethodEnum {
   NORMAL = 'NORMAL', // 正报
   BUYOUT = 'BUYOUT' // 买单
@@ -31,11 +31,10 @@ export interface JscPurchaseOrderItemVO {
   grossWeight?: number | null // 单件毛重（千克），带出商品
   qty: number // 采购数
   shippedQty?: number // 已出数（只读）
-  bulkQty?: number // 已走散货数（只读）
+  bulkQty?: number // 已走直发数（只读）
   loadedQty?: number // 已装柜数（只读）
   waitQty?: number // 待出数 = 采购数 − 已出数（已关闭的行仍返回这个数，前端显示“已关闭”、不显示数字）
   waitLoadQty?: number // 待装柜数
-  settleMethod?: string | null // JscSettleMethodEnum
   price?: number | null // 不含税单价
   demandMonth?: string // 需求时间 yyyy-MM
   readyDate?: string | null // 货好日期（本页只显示）
@@ -64,6 +63,8 @@ export interface JscPurchaseOrderVO {
   replenishId?: number | null
   taxPercent?: number | null
   paymentDays?: number | null
+  /** 结算方式（v1.32 起在单头）：NORMAL 正报 / BUYOUT 买单；草稿可空，提交前必填 */
+  settleMethod?: string | null
   depositBalance?: number | null
   status: string // DRAFT / IN_PROGRESS / FINISHED
   submitTime?: Date | null
@@ -99,11 +100,11 @@ export const createPurchaseOrder = (data: {
   warehouseId: number
   taxPercent?: number
   paymentDays?: number
+  settleMethod?: string | null
   remark?: string
   items: {
     productId: number
     qty: number
-    settleMethod: string
     price: number
     demandMonth: string
     remark?: string
@@ -121,12 +122,12 @@ export const updatePurchaseOrder = (data: {
   warehouseId: number
   taxPercent?: number | null
   paymentDays?: number | null
+  settleMethod?: string | null
   remark?: string
   items: {
     id?: number
     productId: number
     qty: number
-    settleMethod?: string | null
     price?: number | null
     demandMonth?: string | null
     remark?: string

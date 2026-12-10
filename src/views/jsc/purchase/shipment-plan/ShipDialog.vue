@@ -7,10 +7,11 @@
     :before-close="closeGuard.beforeClose"
   >
     <el-form label-width="90px">
-      <!-- 上方：走散货勾选框（默认不勾）；走散货和不走散货的行要分两次操作 -->
-      <el-form-item label="走散货">
-        <el-checkbox v-model="isBulk">不够一柜，走散货</el-checkbox>
-        <span v-if="isBulk" class="ml-8px text-12px text-gray-400">确定后再填货代、金额、预计到仓日</span>
+      <!-- 上方：走货代直发勾选框（默认不勾；v1.32 前叫“走散货”）；走直发和不走直发的行要分两次操作。
+           什么时候勾：货不够一柜、物流不为它单独订舱；或者货急、等不了凑柜和船期。勾不勾和采购单单头的结算方式（正报 / 买单）无关 -->
+      <el-form-item label="走货代直发">
+        <el-checkbox v-model="isBulk">货不够一柜，或者货急等不了凑柜和船期</el-checkbox>
+        <span v-if="isBulk" class="ml-8px text-12px text-gray-400">确定后再填货代、金额、运输方式、预计到仓日</span>
       </el-form-item>
     </el-form>
 
@@ -72,7 +73,7 @@
     </template>
   </Dialog>
 
-  <!-- 勾了走散货：确定后接着弹散货单字段（第二步） -->
+  <!-- 勾了走货代直发：确定后接着弹直发单字段（第二步） -->
   <BulkOrderForm ref="bulkFormRef" @ship="onBulkFields" />
 </template>
 
@@ -93,7 +94,7 @@ type ShipRow = Pick<
   price?: number | null
 }
 
-/** 出货弹窗（03）：勾选了货好日期已填的行 → 改单价 / 数量 / 货好日期 → 确定（勾了走散货再填散货单字段） */
+/** 出货弹窗（03）：勾选了货好日期已填的行 → 改单价 / 数量 / 货好日期 → 确定（勾了走货代直发再填直发单字段） */
 defineOptions({ name: 'JscShipmentPlanShipDialog' })
 
 const message = useMessage()
@@ -101,9 +102,9 @@ const message = useMessage()
 const dialogVisible = ref(false)
 const loading = ref(false)
 const rows = ref<ShipRow[]>([])
-/** 走散货（弹窗级勾选） */
+/** 走货代直发（弹窗级勾选） */
 const isBulk = ref(false)
-/** 第二步填好的散货单字段（只在 isBulk 时有） */
+/** 第二步填好的直发单字段（只在 isBulk 时有） */
 const bulkFields = ref<BulkOrderFieldForm | null>(null)
 const bulkFormRef = ref<InstanceType<typeof BulkOrderForm>>()
 
@@ -135,7 +136,7 @@ const open = (items: JscShipPlanItemVO[]) => {
 const isOver = (row: ShipRow) => (row.shipQty ?? 0) > row.waitQty
 const hasOver = computed(() => rows.value.some(isOver))
 
-/** 第二步填完 → 带着散货字段一起提交 */
+/** 第二步填完 → 带着直发字段一起提交 */
 const onBulkFields = async (fields: BulkOrderFieldForm) => {
   bulkFields.value = fields
   await doShip()
@@ -148,7 +149,7 @@ const submitForm = async () => {
     return
   }
   if (isBulk.value) {
-    // 勾了走散货：先弹散货单字段，填完在 onBulkFields 里提交
+    // 勾了走货代直发：先弹直发单字段，填完在 onBulkFields 里提交
     bulkFormRef.value?.open('ship', {
       items: rows.value.map((row) => ({
         no: row.no,
@@ -176,9 +177,9 @@ const doShip = async () => {
       bulkInfo: isBulk.value && bulkFields.value ? { ...bulkFields.value } : undefined
     })
     dialogVisible.value = false
-    // 出货成功的提示：走散货带散货单号；供应商没开票抬头 / 商品缺中文品名的不拦出货，只在提示里列出缺什么
+    // 出货成功的提示：走货代直发带直发单号；供应商没开票抬头 / 商品缺中文品名的不拦出货，只在提示里列出缺什么
     const lines: string[] = []
-    if (isBulk.value && data?.bulkOrderNo) lines.push(`散货单 ${data.bulkOrderNo} 已生成（在途）`)
+    if (isBulk.value && data?.bulkOrderNo) lines.push(`直发单 ${data.bulkOrderNo} 已生成（在途）`)
     if (data?.missingFields?.length) {
       const invoice = data.missingFields.filter((f) => f.type === 'INVOICE_TITLE').map((f) => f.supplierName)
       const cnName = data.missingFields.filter((f) => f.type === 'CN_NAME').map((f) => f.sku)

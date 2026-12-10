@@ -57,7 +57,7 @@
       <el-form-item label="来源" prop="sourceType">
         <el-select v-model="queryParams.sourceType" placeholder="全部" clearable class="!w-140px">
           <el-option label="转出运" value="DEPART" />
-          <el-option label="散货" value="BULK" />
+          <el-option label="货代直发" value="BULK" />
         </el-select>
       </el-form-item>
       <el-form-item label="缺项" prop="missingType">
@@ -78,7 +78,7 @@
       <el-table-column :label="activeTab === 'NORMAL' ? '合同号' : '结算单号'" prop="no" width="180" />
       <el-table-column label="供应商" prop="supplierName" min-width="140" show-overflow-tooltip />
       <el-table-column label="关联船讯" min-width="150" show-overflow-tooltip>
-        <!-- 散货来源的结算单显示散货单号（03 的 431 行） -->
+        <!-- 直发来源的结算单显示直发单号（03 的 431 行；v1.32 前叫“散货单”） -->
         <template #default="{ row }">{{ row.sourceType === 'BULK' ? row.bulkOrderNo || '-' : row.vesselName || '-' }}</template>
       </el-table-column>
       <el-table-column label="报关单号" min-width="150" show-overflow-tooltip>

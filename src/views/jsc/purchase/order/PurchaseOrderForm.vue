@@ -79,6 +79,27 @@
             </div>
           </el-form-item>
         </el-col>
+        <!-- 结算方式（v1.32 挪到单头，和税点、账期并排）：整张单所有 SKU 走同一个；带出供应商“能否开票”，可改 -->
+        <el-col :span="8">
+          <el-form-item label="结算方式" prop="settleMethod">
+            <el-input v-if="readonly" :model-value="settleMethodText(formData.settleMethod)" disabled />
+            <div v-else class="w-full">
+              <el-select
+                v-model="formData.settleMethod"
+                :disabled="supplierLocked"
+                placeholder="选供应商后带出"
+                class="w-1/1"
+                @change="settleTouched = true"
+              >
+                <el-option label="正报" :value="JscSettleMethodEnum.NORMAL" />
+                <el-option label="买单" :value="JscSettleMethodEnum.BUYOUT" />
+              </el-select>
+              <div v-if="formData.supplierId" class="w-full text-12px leading-18px text-gray-400">
+                {{ settleTouched ? '已改' : '来自档案' }}
+              </div>
+            </div>
+          </el-form-item>
+        </el-col>
         <el-col :span="8">
           <el-form-item label="定金余额">
             <el-input :model-value="formatAmount(depositBalance) || '-'" disabled />
@@ -174,24 +195,7 @@
             </el-form-item>
           </template>
         </el-table-column>
-        <el-table-column label="结算方式" width="110">
-          <template #default="{ row, $index }">
-            <el-input v-if="readonly" :model-value="settleMethodText(row.settleMethod)" disabled />
-            <!-- 带出供应商“能否开发票”：能 → 正报、不能 → 买单；可改 -->
-            <el-form-item
-              v-else-if="$index >= 0"
-              :prop="`items.${$index}.settleMethod`"
-              :rules="itemRules.settleMethod"
-              label-width="0"
-              class="!mb-0"
-            >
-              <el-select v-model="row.settleMethod" :disabled="isRowLocked(row)" placeholder="请选择" class="w-1/1">
-                <el-option label="正报" :value="JscSettleMethodEnum.NORMAL" />
-                <el-option label="买单" :value="JscSettleMethodEnum.BUYOUT" />
-              </el-select>
-            </el-form-item>
-          </template>
-        </el-table-column>
+        <!-- 结算方式 v1.32 挪到单头（整张单一个值），行上这一列删了 -->
         <el-table-column label="不含税单价" width="150">
           <template #default="{ row, $index }">
             <el-input v-if="readonly" :model-value="formatPrice(row.price)" disabled />
@@ -254,8 +258,8 @@
         <el-table-column label="已装柜数" width="90" align="right">
           <template #default="{ row }"><JscQtyChain :row="row" field="loadedQty" /></template>
         </el-table-column>
-        <!-- 已走散货数（任务书 §0：行上显示已走散货数；待装柜数 = 已出数 − 已装柜数 − 已走散货数） -->
-        <el-table-column label="已走散货数" width="100" align="right">
+        <!-- 已走直发数（v1.32 前叫“已走散货数”；待装柜数 = 已出数 − 已装柜数 − 已走直发数） -->
+        <el-table-column label="已走直发数" width="100" align="right">
           <template #default="{ row }"><JscQtyChain :row="row" field="bulkQty" /></template>
         </el-table-column>
         <el-table-column label="待装柜数" width="90" align="right">
@@ -375,6 +379,8 @@ const taxRefundRisk = ref(false)
 /** 税点、账期是不是人工改过（带出快照的标记：来自档案 / 已改） */
 const taxTouched = ref(false)
 const paymentTouched = ref(false)
+/** 结算方式是不是人工改过（同上；v1.32） */
+const settleTouched = ref(false)
 const canGoReplenish = hasPermission(['jsc:replenish:query'])
 
 const defaultItem = (): OrderItem => ({
@@ -387,7 +393,6 @@ const defaultItem = (): OrderItem => ({
   shippedQty: 0,
   bulkQty: 0,
   loadedQty: 0,
-  settleMethod: undefined,
   price: undefined,
   demandMonth: undefined,
   remark: undefined
@@ -408,6 +413,7 @@ const defaultFormData = (): OrderForm => ({
   replenishId: undefined,
   taxPercent: undefined,
   paymentDays: undefined,
+  settleMethod: undefined,
   remark: undefined,
   status: 'DRAFT',
   items: [defaultItem()]
@@ -429,12 +435,12 @@ const formRules = computed(() => ({
   projectId: strict.value ? required('项目不能为空') : [],
   warehouseId: strict.value ? required('目的海外仓不能为空') : [],
   taxPercent: strict.value ? required('税点不能为空') : [],
-  paymentDays: strict.value ? required('账期不能为空') : []
+  paymentDays: strict.value ? required('账期不能为空') : [],
+  settleMethod: strict.value ? required('请选择结算方式') : []
 }))
 const itemRules = computed(() => ({
   productId: strict.value ? required('请选择 SKU') : [],
   qty: [...(strict.value ? required('请填写采购数') : []), positive('采购数必须大于 0')],
-  settleMethod: strict.value ? required('请选择结算方式') : [],
   price: [...(strict.value ? required('请填写不含税单价') : []), positive('不含税单价必须大于 0')],
   demandMonth: strict.value ? required('请选择需求时间') : []
 }))
@@ -506,13 +512,13 @@ const isReplenishSource = computed(
     !!formData.value.replenishId
 )
 
-/** 供应商“能否开票” → 行上结算方式的默认值：能开票 → 正报；不能 → 买单（供应商为空默认正报） */
+/** 供应商“能否开票” → 单头结算方式的默认值：能开票 → 正报；不能 → 买单（供应商为空默认正报） */
 const settleDefault = () =>
   currentSupplier.value?.invoiceEnabled === false
     ? JscSettleMethodEnum.BUYOUT
     : JscSettleMethodEnum.NORMAL
 
-/** 取供应商档案：定金余额只显示；applyDefaults = 把税点、账期、行上结算方式换成这家供应商的；顺带查退税风险 */
+/** 取供应商档案：定金余额只显示；applyDefaults = 把税点、账期、结算方式换成这家供应商的；顺带查退税风险 */
 const loadSupplier = async (supplierId: number, applyDefaults: boolean) => {
   const supplier = await SupplierApi.getSupplier(supplierId)
   currentSupplier.value = supplier
@@ -522,12 +528,11 @@ const loadSupplier = async (supplierId: number, applyDefaults: boolean) => {
   if (!applyDefaults) return
   formData.value.taxPercent = supplier.taxPercent ?? undefined
   formData.value.paymentDays = supplier.paymentDays ?? undefined
+  // v1.32：结算方式在单头，整张单一个值
+  formData.value.settleMethod = settleDefault()
   taxTouched.value = false
   paymentTouched.value = false
-  const def = settleDefault()
-  formData.value.items.forEach((row) => {
-    if (!isRowLocked(row)) row.settleMethod = def
-  })
+  settleTouched.value = false
 }
 
 const onSupplierChange = async (record: JscArchiveVO | undefined) => {
@@ -568,7 +573,7 @@ const onProductChange = async (row: OrderItem, record: JscArchiveVO | undefined)
   row.grossWeight = product.grossWeight ?? null
   // 这个 SKU 能供的供应商（子表，按录入顺序）：显示在单价下面给采购看；不锁定、不校验
   row.productSuppliers = product.suppliers || []
-  if (!row.settleMethod) row.settleMethod = settleDefault()
+  // v1.32：结算方式在单头，由选供应商那一步带出；这里不再逐行给默认值
   if (formType.value === 'create' && !formData.value.supplierId && product.supplierId) {
     await loadSupplier(product.supplierId, true)
   }
@@ -600,6 +605,7 @@ const open = async (type: FormType, id?: number) => {
   taxRefundRisk.value = false
   taxTouched.value = false
   paymentTouched.value = false
+  settleTouched.value = false
   resetForm()
   dialogVisible.value = true
   // v1.31：判断"这家供应商一个 SKU 都没登记"要看全部商品；接口报错不影响表单（下拉自己还会再取一次）
@@ -612,6 +618,7 @@ const open = async (type: FormType, id?: number) => {
         ...data,
         taxPercent: data.taxPercent ?? undefined,
         paymentDays: data.paymentDays ?? undefined,
+        settleMethod: data.settleMethod ?? undefined,
         remark: data.remark || undefined,
         items: (data.items || []).map((item) => ({ ...item }))
       }
@@ -630,7 +637,7 @@ const emit = defineEmits(['success'])
 
 /** 组装接口入参（只带任务书 §3.3 列的字段；草稿保存时可空的字段传 null） */
 const buildPayload = (isUpdate: boolean) => {
-  const { supplierId, projectId, shopId, warehouseId, taxPercent, paymentDays, remark, items } = formData.value
+  const { supplierId, projectId, shopId, warehouseId, taxPercent, paymentDays, settleMethod, remark, items } = formData.value
   const empty = isUpdate ? null : undefined
   return {
     supplierId: supplierId ?? empty,
@@ -639,12 +646,12 @@ const buildPayload = (isUpdate: boolean) => {
     warehouseId: warehouseId!,
     taxPercent: taxPercent ?? empty,
     paymentDays: paymentDays ?? empty,
+    settleMethod: settleMethod ?? empty,
     remark: remark || undefined,
     items: items.map((row) => ({
       id: row.id,
       productId: row.productId!,
       qty: row.qty!,
-      settleMethod: row.settleMethod ?? empty,
       price: row.price ?? empty,
       demandMonth: row.demandMonth ?? empty,
       remark: row.remark || undefined
@@ -671,8 +678,8 @@ const submitForm = async (submit: boolean) => {
       return
     }
   }
-  // 行上有买单 → 保存前弹一次合规提示，点“知道了”关闭，照常保存
-  if (formData.value.items.some((row) => row.settleMethod === JscSettleMethodEnum.BUYOUT)) {
+  // 单头是买单 → 保存前弹一次合规提示，点“知道了”关闭，照常保存（v1.32：整张单一个结算方式）
+  if (formData.value.settleMethod === JscSettleMethodEnum.BUYOUT) {
     try {
       await ElMessageBox.alert('2025-10 起买单出口监管收紧，建议咨询财税顾问', '合规提醒', {
         confirmButtonText: '知道了',

@@ -18,10 +18,10 @@
       <el-tab-pane label="已出货" name="shipped" />
       <el-tab-pane label="已出完" name="finished" />
       <el-tab-pane label="已关闭" name="closed" />
-      <el-tab-pane label="散货单" name="bulk" />
+      <el-tab-pane label="直发单" name="bulk" />
     </el-tabs>
 
-    <!-- 散货单页签：只按状态、货代筛 -->
+    <!-- 直发单页签：只按状态、货代筛 -->
     <el-form
       v-if="isBulkTab"
       class="-mb-15px"
@@ -106,10 +106,10 @@
     </el-form>
   </ContentWrap>
 
-  <!-- ④ 列表：散货单页签 -->
+  <!-- ④ 列表：直发单页签 -->
   <ContentWrap v-if="isBulkTab">
     <el-table v-loading="loading" :data="bulkList">
-      <el-table-column label="散货单号" prop="no" width="170" />
+      <el-table-column label="直发单号" prop="no" width="170" />
       <el-table-column label="生成时间" prop="createTime" width="160" :formatter="dateFormatter" />
       <el-table-column label="来源采购单行" min-width="240">
         <!-- 一行一个采购单行：SKU ×数量；多行换行显示 -->
@@ -124,6 +124,10 @@
       </el-table-column>
       <el-table-column label="金额" width="110" align="right">
         <template #default="{ row }">{{ formatAmount(row.amount) || '-' }}</template>
+      </el-table-column>
+      <!-- 运输方式（v1.32 加）：空运 / 海运拼箱 / 陆运；没补录的显示 - -->
+      <el-table-column label="运输方式" width="100" align="center">
+        <template #default="{ row }">{{ transportMethodLabel(row.transportMethod) }}</template>
       </el-table-column>
       <el-table-column label="预计到仓日" width="120">
         <template #default="{ row }">{{ row.eta || '-' }}</template>
@@ -179,7 +183,7 @@
         </template>
       </el-table-column>
       <template #empty>
-        <JscEmptyState text="还没有散货单。出货时勾选“走散货”会生成。" />
+        <JscEmptyState text="还没有直发单。出货时勾选“走货代直发”会生成。" />
       </template>
     </el-table>
     <Pagination
@@ -310,7 +314,7 @@
 
   <!-- 出货弹窗 -->
   <ShipDialog ref="shipDialogRef" @success="refresh" />
-  <!-- 散货单字段弹窗：出货第二步 和【补录】共用 -->
+  <!-- 直发单字段弹窗：出货第二步 和【补录】共用 -->
   <BulkOrderForm ref="bulkFormRef" @success="getBulkList" />
 </template>
 
@@ -320,6 +324,7 @@ import { dateFormatter } from '@/utils/formatTime'
 import * as ShipPlanApi from '@/api/jsc/purchase/ship-plan'
 import type { JscShipPlanItemVO, JscShipPlanTab } from '@/api/jsc/purchase/ship-plan'
 import * as BulkOrderApi from '@/api/jsc/purchase/bulk-order'
+import { transportMethodLabel } from '@/api/jsc/purchase/bulk-order'
 import type { JscBulkOrderVO } from '@/api/jsc/purchase/bulk-order'
 import { JscSettleMethodEnum } from '@/api/jsc/purchase/order'
 import { JSC_PAGE_SIZE } from '@/api/jsc/common/constants'
@@ -336,8 +341,8 @@ import ShipDialog from './ShipDialog.vue'
 import BulkOrderForm from './BulkOrderForm.vue'
 
 /**
- * 采购 > 出货计划：供应商通知货好了 → 填货好日期 → 勾行出货；不够一柜的勾“走散货”。
- * 页签“散货单”物流能进，只为点【确认到仓】；“已关闭”页签超管为【撤销关闭】。
+ * 采购 > 出货计划：供应商通知货好了 → 填货好日期 → 勾行出货；货不够一柜、或者货急等不了凑柜和船期的勾“走货代直发”（v1.32 前叫“走散货”）。
+ * 页签“直发单”物流能进，只为点【确认到仓】；“已关闭”页签超管为【撤销关闭】。
  */
 defineOptions({ name: 'JscPurchaseShipmentPlan' })
 
@@ -372,7 +377,7 @@ const queryParams = reactive({
 })
 const queryFormRef = ref()
 
-// 散货单页签自己的列表和筛选
+// 直发单页签自己的列表和筛选
 const bulkList = ref<JscBulkOrderVO[]>([])
 const bulkTotal = ref(0)
 /** 正在确认到仓的那张 */
@@ -521,10 +526,10 @@ const handleReopen = async (row: JscShipPlanItemVO) => {
   } catch {}
 }
 
-// ======================== 散货单页签 ========================
+// ======================== 直发单页签 ========================
 const bulkFormRef = ref<InstanceType<typeof BulkOrderForm>>()
 
-/** 【补录】：货代、金额、预计到仓日、备注（整张表单语义） */
+/** 【补录】：货代、金额、运输方式、预计到仓日、备注（整张表单语义） */
 const handleBulkEdit = (row: JscBulkOrderVO) => {
   bulkFormRef.value?.open('update', { bulkOrder: row })
 }
@@ -541,13 +546,13 @@ const handleBulkArrival = async (row: JscBulkOrderVO) => {
   }
 }
 
-/** 【撤回】：填原因（必填）+ 二次确认 → 散货单作废，数量回到待出货 */
+/** 【撤回】：填原因（必填）+ 二次确认 → 直发单作废，数量回到待出货 */
 const handleBulkWithdraw = async (row: JscBulkOrderVO) => {
   let reason: string
   try {
     const result = await ElMessageBox.prompt(
-      '撤回后这张散货单作废，已走散货数减去这笔数量，数量回到“待出货”。',
-      '撤回散货单',
+      '撤回后这张直发单作废，已走直发数减去这笔数量，数量回到“待出货”。',
+      '撤回直发单',
       {
         confirmButtonText: '确定',
         cancelButtonText: '取消',
@@ -561,7 +566,7 @@ const handleBulkWithdraw = async (row: JscBulkOrderVO) => {
     return
   }
   try {
-    await message.confirm('确定撤回这张散货单？')
+    await message.confirm('确定撤回这张直发单？')
     await BulkOrderApi.withdrawBulkOrder({ id: row.id, reason })
     message.success('已撤回')
     refresh()

@@ -11,9 +11,9 @@
       <el-form-item label="关联" prop="bizType">
         <el-radio-group v-model="formData.bizType" :disabled="formType === 'update'">
           <el-radio value="VESSEL">船讯</el-radio>
-          <el-radio value="BULK">散货单</el-radio>
+          <el-radio value="BULK">直发单</el-radio>
         </el-radio-group>
-        <!-- 散货的费用单在这里选关联散货单（03 的 1052 行）；船讯默认当前船讯 -->
+        <!-- 直发的费用单在这里选关联直发单（03 的 1052 行；v1.32 前叫“散货单”）；船讯默认当前船讯 -->
         <template v-if="formData.bizType === 'VESSEL'">
           <el-select
             v-model="formData.vesselId"
@@ -36,7 +36,7 @@
             :disabled="formType === 'update'"
             filterable
             class="!w-300px ml-12px"
-            placeholder="选择散货单（在途 / 已到仓）"
+            placeholder="选择直发单（在途 / 已到仓）"
           >
             <el-option v-for="b in bulkOptions" :key="b.id" :label="b.no" :value="b.id" />
           </el-select>
@@ -190,7 +190,7 @@ const formData = reactive({
 const rules = {
   bizType: [{ required: true, message: '关联不能为空', trigger: 'change' }],
   vesselId: [{ required: true, message: '船讯不能为空', trigger: 'change' }],
-  bulkOrderId: [{ required: true, message: '散货单不能为空', trigger: 'change' }],
+  bulkOrderId: [{ required: true, message: '直发单不能为空', trigger: 'change' }],
   serviceProviderId: [{ required: true, message: '公司不能为空', trigger: 'change' }],
   sourceFileUrl: [{ required: true, message: '原始文件不能为空', trigger: 'change' }],
   itemName: [{ required: true, message: '收费项目名称不能为空', trigger: 'blur' }],
@@ -242,7 +242,7 @@ const loadVesselOptionsIfNeeded = async () => {
 const loadBulkOptions = async () => {
   if (bulkOptions.value.length) return
   try {
-    // §7 取舍 7：散货下拉用第 3 步已有的 /jsc/bulk-order/page（只列在途 / 已到仓）
+    // §7 取舍 7：直发下拉用第 3 步已有的 /jsc/bulk-order/page（只列在途 / 已到仓）
     const data = await BulkOrderApi.getBulkOrderPage({ pageNo: 1, pageSize: 100 })
     bulkOptions.value = (data.list || []).filter((b) => b.status === 'IN_TRANSIT' || b.status === 'ARRIVED')
   } catch {

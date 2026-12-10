@@ -49,9 +49,9 @@ export const cnDateText = (value?: string | null): string => {
 export const contractConfirmText = (startDate?: string | null, dueDate?: string | null): string =>
   `起算日 ${cnDateText(startDate)}，到期日 ${cnDateText(dueDate)}`
 
-/** 付款单来源文案（03 的 1025 行：正报合同 / 买单结算单 / 散货结算单） */
+/** 付款单来源文案（03 的 1025 行：正报合同 / 买单结算单 / 直发结算单；v1.32 前叫“散货结算单”） */
 export const paymentSourceText = (billType?: string | null, sourceType?: string | null): string => {
-  if (sourceType === 'BULK') return '散货结算单'
+  if (sourceType === 'BULK') return '直发结算单'
   return billType === 'BUYOUT' ? '买单结算单' : '正报合同'
 }
 

@@ -1,6 +1,22 @@
 import request from '@/config/axios'
 
-/** 散货单行（一条 = 一个采购单行） */
+/** 运输方式（v1.32 货代直发单加；和后端 JscTransportMethodEnum 对齐） */
+export type JscTransportMethod = 'AIR' | 'SEA_LCL' | 'LAND'
+
+/** 运输方式选项：页面下拉和展示都从这里取，别处不再各写一份 */
+export const TRANSPORT_METHOD_OPTIONS: { value: JscTransportMethod; label: string }[] = [
+  { value: 'AIR', label: '空运' },
+  { value: 'SEA_LCL', label: '海运拼箱' },
+  { value: 'LAND', label: '陆运' }
+]
+
+/** 运输方式值 → 中文名；没填或不认识的原样返回（空则给短横线） */
+export const transportMethodLabel = (value?: string | null): string => {
+  if (!value) return '-'
+  return TRANSPORT_METHOD_OPTIONS.find((o) => o.value === value)?.label ?? value
+}
+
+/** 直发单行（一条 = 一个采购单行；v1.32 前叫“散货单行”） */
 export interface JscBulkOrderItemVO {
   id: number
   purchaseOrderItemId: number
@@ -8,10 +24,10 @@ export interface JscBulkOrderItemVO {
   productId: number
   productSku?: string
   productName?: string
-  qty: number // 散货数量
+  qty: number // 直发数量
 }
 
-/** 散货单（04 表 21；第 3 步任务书 §3.3） */
+/** 货代直发单（04 表 21；第 3 步任务书 §3.3；v1.32 前叫“散货单”） */
 export interface JscBulkOrderVO {
   id: number
   no: string // SH-日期-流水
@@ -20,6 +36,8 @@ export interface JscBulkOrderVO {
   forwarderName?: string
   amount?: number | null // 金额（人民币）
   eta?: string | null // 预计到仓日 yyyy-MM-dd
+  /** 运输方式 AIR 空运 / SEA_LCL 海运拼箱 / LAND 陆运（v1.32 加，可空） */
+  transportMethod?: JscTransportMethod | string | null
   arrivalTime?: Date | null
   arrivalUserId?: number | null
   arrivalUserName?: string
@@ -29,20 +47,20 @@ export interface JscBulkOrderVO {
   remark?: string
   createTime?: Date
   creatorName?: string
-  /** 散货结算单状态：DRAFT 未确认 / CONFIRMED 已确认 / null 没有结算单 */
+  /** 直发结算单状态：DRAFT 未确认 / CONFIRMED 已确认 / null 没有结算单 */
   settlementStatus?: string | null
   /** 能不能撤回（status = IN_TRANSIT 且结算单未确认）；前端只在 true 时显示【撤回】 */
   withdrawable?: boolean
   items?: JscBulkOrderItemVO[]
 }
 
-/** 散货单页签的筛选 */
+/** 直发单页签的筛选 */
 export interface JscBulkOrderPageReqVO extends PageParam {
   status?: string
   forwarderId?: number
 }
 
-// 散货单分页（按生成时间从晚到早；权限 jsc:purchase-order:query）
+// 直发单分页（按生成时间从晚到早；权限 jsc:purchase-order:query）
 export const getBulkOrderPage = (params: JscBulkOrderPageReqVO) => {
   return request.get<PageResult<JscBulkOrderVO[]>>({ url: '/jsc/bulk-order/page', params })
 }
@@ -52,6 +70,7 @@ export const updateBulkOrder = (data: {
   id: number
   forwarderId?: number | null
   amount?: number | null
+  transportMethod?: JscTransportMethod | string | null
   eta?: string | null
   remark?: string | null
 }) => {

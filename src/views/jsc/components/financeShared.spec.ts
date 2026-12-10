@@ -77,10 +77,10 @@ describe('contractConfirmText（确认框文案）', () => {
 })
 
 describe('paymentSourceText（付款单来源文案）', () => {
-  it('散货来源优先', () => {
-    expect(paymentSourceText('NORMAL', 'BULK')).toBe('散货结算单')
-    expect(paymentSourceText('BUYOUT', 'BULK')).toBe('散货结算单')
-    expect(paymentSourceText(null, 'BULK')).toBe('散货结算单')
+  it('直发来源优先（v1.32 前叫“散货结算单”）', () => {
+    expect(paymentSourceText('NORMAL', 'BULK')).toBe('直发结算单')
+    expect(paymentSourceText('BUYOUT', 'BULK')).toBe('直发结算单')
+    expect(paymentSourceText(null, 'BULK')).toBe('直发结算单')
   })
   it('转出运来源按单据类型（billType 空按正报）', () => {
     expect(paymentSourceText('NORMAL', 'DEPART')).toBe('正报合同')
@@ -107,9 +107,9 @@ describe('declNoDisplay（报关单号列）', () => {
     expect(declNoDisplay(null).text).toBe('-')
     expect(declNoDisplay('').gray).toBe(true)
   })
-  it('散货来源显示“散货”，不标灰', () => {
-    const r = declNoDisplay('散货')
-    expect(r.text).toBe('散货')
+  it('直发来源显示“货代直发”（后端 declNosOf 给的文字），不标灰', () => {
+    const r = declNoDisplay('货代直发')
+    expect(r.text).toBe('货代直发')
     expect(r.gray).toBe(false)
   })
 })
