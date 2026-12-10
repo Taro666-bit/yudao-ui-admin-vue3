@@ -142,12 +142,18 @@
               label-width="0"
               class="!mb-0"
             >
+              <!-- v1.31：SKU 下拉跟着单头供应商走——选了供应商只列这家登记供货的 SKU（不看是不是默认）；这行已选的留着显示，不是这家供的标红 -->
               <ArchiveSelect
                 archive="product"
                 v-model="row.productId"
                 :disabled="isRowLocked(row)"
+                :filter="skuOptionFilter(row)"
+                :no-data-text="skuNoDataText"
                 @change="(record) => onProductChange(row, record)"
               />
+              <div v-if="supplierMismatch(row)" class="w-full text-12px leading-16px text-red-500">
+                {{ supplierLabel }}不供这个 SKU（{{ row.productSku }}），请换成这家供的 SKU 或删掉这行
+              </div>
             </el-form-item>
           </template>
         </el-table-column>
@@ -315,6 +321,12 @@ import type { JscArchiveVO } from '@/views/jsc/components/archiveRegistry'
 import JscQtyChain from '@/views/jsc/components/JscQtyChain.vue'
 import { useDirtyClose } from '@/views/jsc/components/useDirtyClose'
 import { formatAmount, formatNumber, formatPrice } from '@/views/jsc/components/format'
+import {
+  countSuppliedProducts,
+  isSuppliedBy,
+  rowSupplierMismatch,
+  type ProductOption
+} from './supplierFilter'
 
 type FormType = 'create' | 'update' | 'view'
 
@@ -451,6 +463,42 @@ const settleMethodText = (method?: string | null) =>
 
 // ======================== 带出 ========================
 const currentSupplier = ref<SupplierApi.JscSupplierVO>()
+
+// ======================== v1.31：SKU 下拉跟着单头供应商走 ========================
+/**
+ * ArchiveSelect 的下拉数据在子组件里，父组件拿不到；它按 filter(item) 逐项问「这条留不留」。
+ * 这里把"这家供不供"的判断内联进去（判断口径和 supplierFilter.ts 一致，单测在那边）。
+ */
+const skuOptionFilter = (row: OrderItem) => (item: JscArchiveVO) => {
+  const supplierId = formData.value.supplierId
+  if (supplierId == null) return true // 没选供应商：列全部（先加行、默认供应商带到单头）
+  const option = item as ProductOption
+  // 这行已经选了的留着显示（否则 el-select 只剩一个数字 id、红提示写不出名字）；能不能保存另算
+  if (row.productId != null && option.id === row.productId) return true
+  return isSuppliedBy(option, supplierId)
+}
+
+/** 这家供应商登记供货的 SKU 数（下拉数据要等子组件取回来；用第一行 ArchiveSelect 的 whenLoaded 之后的选项数不好拿，直接再调一次精简列表） */
+const allProductOptions = ref<ProductOption[]>([])
+const loadProductOptions = async () => {
+  allProductOptions.value = ((await ProductApi.getSimpleProductList()) || []) as ProductOption[]
+}
+
+/** 选了供应商但这家一个 SKU 都没登记 → 下拉给一句贴切的话；其它情况不传（用 ArchiveSelect 默认提示） */
+const skuNoDataText = computed(() => {
+  const supplierId = formData.value.supplierId
+  if (supplierId == null) return undefined
+  return countSuppliedProducts(allProductOptions.value, supplierId) > 0
+    ? undefined
+    : '该供应商还没有登记供货的 SKU，请去商品页「供货供应商」里添加'
+})
+
+/** 行上的 SKU 不是单头供应商登记供的 → 标红 + 保存前拦 */
+const supplierMismatch = (row: OrderItem) =>
+  !readonly.value && rowSupplierMismatch(row, formData.value.supplierId)
+
+/** 当前供应商的名字（红提示用；查看态 formData.supplierName 才有，编辑态从档案接口拿） */
+const supplierLabel = computed(() => currentSupplier.value?.name || formData.value.supplierName || '这家供应商')
 /** 这张单是不是补货申请转来的（来源字段点回补货申请） */
 const isReplenishSource = computed(
   () =>
@@ -554,6 +602,8 @@ const open = async (type: FormType, id?: number) => {
   paymentTouched.value = false
   resetForm()
   dialogVisible.value = true
+  // v1.31：判断"这家供应商一个 SKU 都没登记"要看全部商品；接口报错不影响表单（下拉自己还会再取一次）
+  loadProductOptions().catch(() => {})
   if (id) {
     formLoading.value = true
     try {
@@ -612,6 +662,14 @@ const submitForm = async (submit: boolean) => {
   if (!formData.value.items.length) {
     message.warning('请至少添加一行 SKU')
     return
+  }
+  // v1.31：行上的 SKU 不是单头供应商登记供的 → 前端先拦一次（后端同口径硬拦，接口直调也挡得住）
+  if (formData.value.supplierId != null) {
+    const bad = formData.value.items.find((row) => rowSupplierMismatch(row, formData.value.supplierId))
+    if (bad) {
+      message.warning(`第 ${formData.value.items.indexOf(bad) + 1} 行 ${bad.productSku || ''} 不是 ${supplierLabel.value} 供的，请换 SKU 或删掉这行`)
+      return
+    }
   }
   // 行上有买单 → 保存前弹一次合规提示，点“知道了”关闭，照常保存
   if (formData.value.items.some((row) => row.settleMethod === JscSettleMethodEnum.BUYOUT)) {
