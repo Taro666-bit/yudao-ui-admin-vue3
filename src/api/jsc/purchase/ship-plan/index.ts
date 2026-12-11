@@ -22,8 +22,11 @@ export interface JscShipPlanItemVO {
   projectName?: string
   shopId?: number | null
   shopName?: string
-  warehouseId: number
-  warehouseName?: string
+  /** 目的国家（取采购单单头；v1.33 替代目的海外仓） */
+  countryCode: string
+  /** v1.33 起不再使用：只有存量老单还带仓，新单为空 */
+  warehouseId?: number | null
+  warehouseName?: string | null
   productId: number
   productSku?: string
   productName?: string
@@ -91,7 +94,7 @@ export const getShipPlanPage = (
     supplierId?: number
     projectId?: number
     productId?: number
-    warehouseId?: number
+    countryCode?: string // 目的国家（v1.33）
     readyDateBegin?: string
     readyDateEnd?: string
   }

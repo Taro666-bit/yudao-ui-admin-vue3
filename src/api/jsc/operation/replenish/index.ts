@@ -21,8 +21,11 @@ export interface JscReplenishVO {
   shopName?: string
   projectId: number // 由店铺带出
   projectName?: string
-  warehouseId: number // 目的海外仓（带出店铺绑定的仓，可改）
-  warehouseName?: string
+  /** 目的国家（字典 jsc_country；v1.33 替代目的海外仓；转采购单时抄到草稿；必须在项目的涉及国家里） */
+  countryCode: string
+  /** v1.33 起不再使用：只有存量老单还带仓，新单为空 */
+  warehouseId?: number | null
+  warehouseName?: string | null
   applicantId?: number
   applicantName?: string
   applyDate?: string // yyyy-MM-dd
@@ -56,10 +59,10 @@ export const getReplenishCount = (): Promise<{ waitAudit: number }> => {
   return request.get({ url: '/jsc/replenish/count' })
 }
 
-// 提交申请（items 至少 1 行，qty > 0；projectId 由店铺带出，前端不传）
+// 提交申请（items 至少 1 行，qty > 0；projectId 由店铺带出，前端不传；countryCode 必须在项目的涉及国家里，由后端校验）
 export const submitReplenish = (data: {
   shopId: number
-  warehouseId: number
+  countryCode: string
   remark?: string
   items: { productId: number; qty: number }[]
 }): Promise<number> => {

@@ -6,9 +6,10 @@
     width="1020px"
     :before-close="closeGuard.beforeClose"
   >
-    <!-- 顶部：该柜的海外仓、柜号、总容量、重量上限 -->
+    <!-- 顶部：这条船讯的目的国、柜号、总容量、重量上限（v1.33：按国家匹配货，不按柜子的仓） -->
     <div class="mb-12px flex flex-wrap items-center gap-x-24px gap-y-6px border-b border-gray-100 pb-12px text-14px">
-      <span>海外仓：<b>{{ container?.warehouseName || '-' }}</b></span>
+      <span>目的国家：<b>{{ destCountryLabel }}</b></span>
+      <span v-if="container?.warehouseName">海外仓：<b>{{ container.warehouseName }}</b></span>
       <span>柜号：<b>{{ container?.containerNo || '待定' }}</b></span>
       <span>总容量：<b>{{ formatNumber(container?.capacityVolume) }}</b> m³</span>
       <span>重量上限：<b>{{ formatNumber(container?.weightLimit) }}</b> kg</span>
@@ -133,13 +134,13 @@
       </div>
     </div>
 
-    <!-- 区块二：候选货（卡片式；只列目的仓 = 本柜仓、待装柜数 > 0 的行；已进表格的行消失） -->
+    <!-- 区块二：候选货（卡片式；只列目的国家 = 本船讯目的国、待装柜数 > 0 的行；已进表格的行消失） -->
     <div class="jsc-load-dialog__panel mt-12px">
       <div class="mb-4px flex items-center justify-between gap-8px">
         <b class="text-15px">候选货</b>
         <el-input v-model="keyword" placeholder="搜 SKU / 品名 / 供应商" clearable size="small" class="!w-240px" />
       </div>
-      <div class="mb-8px text-12px text-gray-400">待装柜 {{ formatNumber(candidateCount) }} 件 · 只列目的仓 = 本柜仓、待装柜数 &gt; 0 的行</div>
+      <div class="mb-8px text-12px text-gray-400">待装柜 {{ formatNumber(candidateCount) }} 件 · 只列目的国家 = {{ destCountryLabel }}、待装柜数 &gt; 0 的行</div>
       <div class="jsc-load-dialog__cards">
         <div v-for="row in leftRows" :key="row.poItemId" class="jsc-load-dialog__card">
           <div class="flex items-center justify-between gap-8px">
@@ -191,6 +192,7 @@
 
 <script setup lang="ts">
 import { ElMessageBox } from 'element-plus'
+import { DICT_TYPE, getDictLabel } from '@/utils/dict'
 import * as ContainerApi from '@/api/jsc/shipping/container'
 import type { JscContainerDetailVO, JscLoadCalcVO, JscWaitingCargoRowVO } from '@/api/jsc/shipping/container'
 import { formatNumber, formatPercent } from '@/views/jsc/components/format'
@@ -219,6 +221,8 @@ const emit = defineEmits<{ success: [] }>()
 const dialogVisible = ref(false)
 const loading = ref(false)
 const container = ref<JscContainerDetailVO>()
+/** 船讯的目的国（v1.33：货按国家匹配；父组件 LoadingPanel 从 vessel.destCountry 传进来） */
+const destCountry = ref<string>('')
 const rows = ref<LoadRow[]>([])
 const keyword = ref('')
 const calc = ref<JscLoadCalcVO>()
@@ -233,6 +237,8 @@ const removedIds = ref<number[]>([])
 
 const closeGuard = useDirtyClose(() => ({ rows: rows.value, removedIds: removedIds.value }))
 
+const destCountryLabel = computed(() => getDictLabel(DICT_TYPE.JSC_COUNTRY, destCountry.value) || destCountry.value || '-')
+
 /** 候选区 = 没进表格的行（含移出退回的），再按 SKU / 品名 / 供应商过滤 */
 const poolRows = computed(() => rows.value.filter((r) => !inCartRow(r)))
 const leftRows = computed(() => {
@@ -242,8 +248,8 @@ const leftRows = computed(() => {
     [r.productSku, r.productName, r.supplierName].some((s) => (s || '').toLowerCase().includes(kw))
   )
 })
-/** 候选区空态：仓里真没货 vs 都加到表格了 */
-const leftEmptyText = computed(() => (poolRows.value.length ? '都加到上面了' : '这个仓没有等装柜的货'))
+/** 候选区空态：这个国家真没货 vs 都加到表格了 */
+const leftEmptyText = computed(() => (poolRows.value.length ? '都加到上面了' : `这个国家没有等装柜的货`))
 /** 表格 = 已装进本柜 + 本次点【加入】的行 */
 const cartRows = computed(() => rows.value.filter(inCartRow))
 const cartTotalQty = computed(() => cartRows.value.reduce((sum, r) => sum + (r.planQty ?? 0), 0))
@@ -267,9 +273,11 @@ const overTitle = computed(() => {
   return parts.join(' / ')
 })
 
-/** 打开：传柜子详情 + 该仓候选行（waiting-list 已按仓取）；初始化见 buildCartRows（只有已装行在右栏） */
-const open = (payload: { container: JscContainerDetailVO; waiting: JscWaitingCargoRowVO[] }) => {
+/** 打开：传柜子详情 + 该船讯目的国的候选行（waiting-list 已按国家取）；初始化见 buildCartRows（只有已装行在右栏）。
+ *  destCountry 是船讯的目的国（v1.33）：柜子的仓可空，货按国家匹配，弹窗顶部显示它 */
+const open = (payload: { container: JscContainerDetailVO; waiting: JscWaitingCargoRowVO[]; destCountry?: string }) => {
   container.value = payload.container
+  destCountry.value = payload.destCountry || ''
   rows.value = buildCartRows(payload.container, payload.waiting)
   removedIds.value = []
   adjustDrafts.value = new Map()

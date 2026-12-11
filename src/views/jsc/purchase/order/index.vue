@@ -1,5 +1,5 @@
 <template>
-  <!-- ① 页签 + ② 筛选：采购单号、供应商、项目、店铺、目的海外仓、SKU、状态（本页无待办卡片） -->
+  <!-- ① 页签 + ② 筛选：采购单号、供应商、项目、店铺、目的国家、SKU、状态（本页无待办卡片） -->
   <ContentWrap>
     <el-tabs v-model="tab" class="-mb-15px" @tab-change="onTabChange">
       <el-tab-pane label="草稿" name="draft" />
@@ -38,10 +38,15 @@
           <ArchiveSelect archive="shop" v-model="queryParams.shopId" />
         </div>
       </el-form-item>
-      <el-form-item label="目的海外仓" prop="warehouseId">
-        <div class="!w-240px">
-          <ArchiveSelect archive="warehouse" v-model="queryParams.warehouseId" />
-        </div>
+      <el-form-item label="目的国家" prop="countryCode">
+        <el-select v-model="queryParams.countryCode" placeholder="请选择国家/地区" clearable filterable class="!w-240px">
+          <el-option
+            v-for="dict in getStrDictOptions(DICT_TYPE.JSC_COUNTRY)"
+            :key="dict.value"
+            :label="dict.label"
+            :value="dict.value"
+          />
+        </el-select>
       </el-form-item>
       <el-form-item label="SKU" prop="productId">
         <div class="!w-240px">
@@ -93,7 +98,14 @@
       <el-table-column label="店铺" min-width="120" show-overflow-tooltip>
         <template #default="{ row }">{{ row.shopName || '-' }}</template>
       </el-table-column>
-      <el-table-column label="目的海外仓" prop="warehouseName" min-width="140" show-overflow-tooltip />
+      <!-- 目的国家（v1.33；老单还带仓的，仓名跟在国家后面小字显示） -->
+      <el-table-column label="目的国家" min-width="120">
+        <template #default="{ row }">
+          <dict-tag v-if="row.countryCode" :type="DICT_TYPE.JSC_COUNTRY" :value="row.countryCode" />
+          <span v-else>-</span>
+          <span v-if="row.warehouseName" class="ml-4px text-12px text-gray-400">{{ row.warehouseName }}</span>
+        </template>
+      </el-table-column>
       <el-table-column label="SKU 数" prop="skuCount" width="80" align="right" />
       <el-table-column label="采购数合计" width="100" align="right">
         <template #default="{ row }">{{ formatNumber(row.qtyTotal) }}</template>
@@ -171,6 +183,7 @@
 import { useRoute } from 'vue-router'
 import download from '@/utils/download'
 import { dateFormatter } from '@/utils/formatTime'
+import { DICT_TYPE, getStrDictOptions } from '@/utils/dict'
 import * as PurchaseOrderApi from '@/api/jsc/purchase/order'
 import type { JscPurchaseOrderVO } from '@/api/jsc/purchase/order'
 import { JSC_PAGE_SIZE } from '@/api/jsc/common/constants'
@@ -206,7 +219,7 @@ const queryParams = reactive({
   supplierId: undefined as number | undefined,
   projectId: undefined as number | undefined,
   shopId: undefined as number | undefined,
-  warehouseId: undefined as number | undefined,
+  countryCode: undefined as string | undefined,
   productId: undefined as number | undefined,
   status: undefined as string | undefined
 })

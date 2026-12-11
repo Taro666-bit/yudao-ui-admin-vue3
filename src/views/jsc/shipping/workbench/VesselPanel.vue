@@ -89,7 +89,10 @@
         <el-table-column label="重量上限" width="110" align="right">
           <template #default="{ row }">{{ formatNumber(row.weightLimit) }} kg</template>
         </el-table-column>
-        <el-table-column label="海外仓" prop="warehouseName" min-width="130" show-overflow-tooltip />
+        <!-- 海外仓（v1.33 起非必填：货到目的国才知道放哪个仓）：没填显示“未定”，不标黄 -->
+        <el-table-column label="海外仓" min-width="130" show-overflow-tooltip>
+          <template #default="{ row }">{{ row.warehouseName || '未定' }}</template>
+        </el-table-column>
         <el-table-column label="VGM 重量" width="100" align="right">
           <template #default="{ row }">{{ row.vgmWeight == null ? '-' : formatNumber(row.vgmWeight) }}</template>
         </el-table-column>

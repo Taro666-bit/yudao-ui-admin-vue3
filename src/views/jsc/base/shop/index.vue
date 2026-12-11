@@ -90,9 +90,7 @@
           {{ row.operatorUserName || userList.find((user) => user.id === row.operatorUserId)?.nickname || '-' }}
         </template>
       </el-table-column>
-      <el-table-column label="绑定海外仓" min-width="140">
-        <template #default="{ row }">{{ row.warehouseName || '-' }}</template>
-      </el-table-column>
+      <!-- v1.33：店铺不再绑定海外仓，这一列删了 -->
       <el-table-column label="状态" width="90" align="center">
         <template #default="{ row }">
           <JscStatusTag domain="commonStatus" :value="row.status" />

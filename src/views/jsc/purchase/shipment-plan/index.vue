@@ -51,7 +51,7 @@
       </el-form-item>
     </el-form>
 
-    <!-- 行页签：采购单号、供应商、项目、SKU、目的海外仓、货好日期（起止） -->
+    <!-- 行页签：采购单号、供应商、项目、SKU、目的国家、货好日期（起止） -->
     <el-form
       v-else
       class="-mb-15px"
@@ -84,10 +84,15 @@
           <ArchiveSelect archive="product" v-model="queryParams.productId" />
         </div>
       </el-form-item>
-      <el-form-item label="目的海外仓" prop="warehouseId">
-        <div class="!w-240px">
-          <ArchiveSelect archive="warehouse" v-model="queryParams.warehouseId" />
-        </div>
+      <el-form-item label="目的国家" prop="countryCode">
+        <el-select v-model="queryParams.countryCode" placeholder="请选择国家/地区" clearable filterable class="!w-240px">
+          <el-option
+            v-for="dict in getStrDictOptions(DICT_TYPE.JSC_COUNTRY)"
+            :key="dict.value"
+            :label="dict.label"
+            :value="dict.value"
+          />
+        </el-select>
       </el-form-item>
       <el-form-item label="货好日期" prop="readyDate">
         <el-date-picker
@@ -224,7 +229,12 @@
       <el-table-column label="店铺" min-width="110" show-overflow-tooltip>
         <template #default="{ row }">{{ row.shopName || '-' }}</template>
       </el-table-column>
-      <el-table-column label="目的海外仓" prop="warehouseName" min-width="130" show-overflow-tooltip />
+      <el-table-column label="目的国家" min-width="110">
+        <template #default="{ row }">
+          <dict-tag v-if="row.countryCode" :type="DICT_TYPE.JSC_COUNTRY" :value="row.countryCode" />
+          <span v-else>-</span>
+        </template>
+      </el-table-column>
       <el-table-column label="SKU" prop="productSku" width="130" show-overflow-tooltip />
       <el-table-column label="品名" prop="productName" min-width="140" show-overflow-tooltip />
       <el-table-column label="结算方式" width="90" align="center">
@@ -321,6 +331,7 @@
 <script setup lang="ts">
 import { ElMessageBox } from 'element-plus'
 import { dateFormatter } from '@/utils/formatTime'
+import { DICT_TYPE, getStrDictOptions } from '@/utils/dict'
 import * as ShipPlanApi from '@/api/jsc/purchase/ship-plan'
 import type { JscShipPlanItemVO, JscShipPlanTab } from '@/api/jsc/purchase/ship-plan'
 import * as BulkOrderApi from '@/api/jsc/purchase/bulk-order'
@@ -372,7 +383,7 @@ const queryParams = reactive({
   supplierId: undefined as number | undefined,
   projectId: undefined as number | undefined,
   productId: undefined as number | undefined,
-  warehouseId: undefined as number | undefined,
+  countryCode: undefined as string | undefined,
   readyDate: undefined as string[] | undefined
 })
 const queryFormRef = ref()

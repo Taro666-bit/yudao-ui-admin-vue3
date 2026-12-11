@@ -13,7 +13,11 @@
         <el-descriptions-item label="申请人">{{ detail?.applicantName || '-' }}</el-descriptions-item>
         <el-descriptions-item label="店铺">{{ detail?.shopName || '-' }}</el-descriptions-item>
         <el-descriptions-item label="项目">{{ detail?.projectName || '-' }}</el-descriptions-item>
-        <el-descriptions-item label="目的海外仓">{{ detail?.warehouseName || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="目的国家">
+          <dict-tag v-if="detail?.countryCode" :type="DICT_TYPE.JSC_COUNTRY" :value="detail.countryCode" />
+          <span v-else>-</span>
+          <span v-if="detail?.warehouseName" class="ml-6px text-12px text-gray-400">（老单目的仓：{{ detail.warehouseName }}）</span>
+        </el-descriptions-item>
         <el-descriptions-item label="状态">
           <JscStatusTag domain="replenish" :value="detail?.status" />
           <span v-if="detail?.convertedCount" class="ml-6px">（已转 {{ detail.convertedCount }} 张采购单）</span>
@@ -72,6 +76,7 @@
 
 <script setup lang="ts">
 import { formatDate } from '@/utils/formatTime'
+import { DICT_TYPE } from '@/utils/dict'
 import * as ReplenishApi from '@/api/jsc/operation/replenish'
 import JscStatusTag from '@/views/jsc/components/JscStatusTag.vue'
 import { useDirtyClose } from '@/views/jsc/components/useDirtyClose'

@@ -44,9 +44,10 @@
           </el-form-item>
         </el-col>
         <el-col :span="12">
-          <!-- 海外仓：找不到时提示“请联系管理员添加”，不放 +新建 -->
+          <!-- 海外仓（v1.33 起非必填）：货到目的国才知道放哪个仓，可以先空着；找不到时提示“请联系管理员添加”，不放 +新建 -->
           <el-form-item label="海外仓" prop="warehouseId">
             <ArchiveSelect archive="warehouse" v-model="formData.warehouseId" />
+            <div class="w-full text-12px leading-18px text-gray-400">选填；货到目的国才知道放哪个仓，可以后补</div>
           </el-form-item>
         </el-col>
         <el-col :span="24">
@@ -108,8 +109,8 @@ const vesselId = ref<number>()
 type ContainerFormState = JscContainerFormVO & { vesselId?: number }
 
 const rules = {
-  containerType: [{ required: true, message: '柜型不能为空', trigger: 'change' }],
-  warehouseId: [{ required: true, message: '海外仓不能为空', trigger: 'change' }]
+  containerType: [{ required: true, message: '柜型不能为空', trigger: 'change' }]
+  // v1.33：海外仓非必填（货到目的国才知道放哪个仓）
 }
 
 const closeGuard = useDirtyClose(() => formData.value)
@@ -157,7 +158,7 @@ function emptyForm(): ContainerFormState {
     blNo: null,
     containerNo: null,
     containerType: '40HQ',
-    warehouseId: undefined as unknown as number,
+    warehouseId: null,
     dispatchTime: null,
     dispatchPlace: null,
     driverPhone: null,
@@ -185,7 +186,7 @@ const open = (payload: { vesselId?: number; containers?: JscContainerVO[]; conta
         blNo: c.blNo ?? null,
         containerNo: c.containerNo ?? null,
         containerType: c.containerType,
-        warehouseId: c.warehouseId,
+        warehouseId: c.warehouseId ?? null,
         dispatchTime: c.dispatchTime ?? null,
         dispatchPlace: c.dispatchPlace ?? null,
         driverPhone: c.driverPhone ?? null,
@@ -193,7 +194,7 @@ const open = (payload: { vesselId?: number; containers?: JscContainerVO[]; conta
       }
     } else {
       const form = emptyForm()
-      // 同一条船讯的第二个柜默认沿用上一个柜的仓，可改
+      // 同一条船讯的第二个柜默认沿用上一个柜的仓（可空，可改）
       const last = payload.containers?.[payload.containers.length - 1]
       if (last?.warehouseId) form.warehouseId = last.warehouseId
       formData.value = form

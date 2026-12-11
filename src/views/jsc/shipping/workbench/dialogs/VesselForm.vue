@@ -253,7 +253,7 @@ const submitForm = async () => {
     const isEdit = formData.value.id != null
     const newId = isEdit ? undefined : await VesselApi.createVessel(data)
     if (isEdit) await VesselApi.updateVessel(data)
-    message.success(isEdit ? '编辑成功' : '新建成功')
+    message.success(isEdit ? '编辑成功' : '船讯已创建，请在「船讯与柜子」页签配柜')
     dialogVisible.value = false
     emit('success', newId)
   } finally {

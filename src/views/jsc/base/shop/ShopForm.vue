@@ -61,12 +61,6 @@
           </el-form-item>
         </el-col>
         <el-col :span="12">
-          <el-form-item label="绑定海外仓" prop="warehouseId">
-            <ArchiveSelect archive="warehouse" v-model="formData.warehouseId" />
-            <div class="w-full text-12px leading-18px text-gray-400">采购单选了店铺就带出这个仓</div>
-          </el-form-item>
-        </el-col>
-        <el-col :span="12">
           <el-form-item label="状态" prop="status">
             <el-switch
               v-model="formData.status"
@@ -75,6 +69,9 @@
               active-text="启用"
               inactive-text="停用"
             />
+            <div class="w-full text-12px leading-18px text-gray-400">
+              v1.33 起店铺不再绑定海外仓：平台出单后由人手动把订单推给目的国的仓
+            </div>
           </el-form-item>
         </el-col>
       </el-row>
@@ -117,7 +114,6 @@ const defaultFormData = (): ShopApi.JscShopVO => ({
   countryCode: undefined,
   platformCode: undefined,
   operatorUserId: undefined,
-  warehouseId: undefined,
   status: CommonStatusEnum.ENABLE
 })
 const formData = ref<ShopApi.JscShopVO>(defaultFormData())
@@ -133,7 +129,6 @@ const formRules = reactive({
   countryCode: [{ required: true, message: '国家/地区不能为空', trigger: 'change' }],
   platformCode: [{ required: true, message: '平台不能为空', trigger: 'change' }],
   operatorUserId: [{ required: true, message: '运营员工不能为空', trigger: 'change' }],
-  warehouseId: [{ required: true, message: '绑定海外仓不能为空', trigger: 'change' }],
   status: [{ required: true, message: '状态不能为空', trigger: 'change' }]
 })
 

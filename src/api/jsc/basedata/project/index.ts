@@ -46,6 +46,17 @@ export const getSimpleProjectList = (params?: Record<string, any>): Promise<JscP
   return request.get({ url: '/jsc/project/list-simple', params })
 }
 
+/**
+ * 取某个项目的「涉及国家」（v1.33 采购单 / 补货申请的国家下拉按它收窄）。
+ * 走 list-simple 而不是 getProject：getProject 要 jsc:project:query 权限，采购主管 / 运营员工没有，
+ * 芋道对无权限的查询不报错、返回 200 + data:null，会让下拉静默退化成「列全部国家」。
+ * list-simple 登录即可调、返回里带 countryCodes。接口失败或找不到项目 → 返回 null，由调用方决定怎么处理。
+ */
+export const getProjectCountryCodes = async (projectId: number): Promise<string[] | null> => {
+  const list = (await getSimpleProjectList().catch(() => null)) || []
+  return list.find((project) => project.id === projectId)?.countryCodes ?? null
+}
+
 // 新增项目
 export const createProject = (data: JscProjectVO): Promise<number> => {
   return request.post({ url: '/jsc/project/create', data })

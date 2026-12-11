@@ -11,12 +11,13 @@ export interface JscShopVO {
   platformCode?: string // 字典 jsc_platform
   operatorUserId?: number // 绑定的运营员工（只作默认负责人提示，不作权限依据）
   operatorUserName?: string // 列表显示用，后端带出
-  warehouseId?: number // 绑定的海外仓
-  warehouseName?: string // 列表显示用，后端带出
+  /** v1.33 起不再使用：店铺不再绑海外仓；只有存量老数据还带值 */
+  warehouseId?: number | null
+  warehouseName?: string | null // 列表显示用，存量老数据才有
   status?: number // CommonStatusEnum
   remark?: string
-  /** 行标黄的提示：未绑海外仓（理论上保存不了，留作数据兜底）；空 = 不标黄。由后端判定 */
-  warnTip?: string
+  /** 行标黄的提示：v1.33 起后端恒为 null（店铺不再绑仓，没有会让它标黄的情况）；字段留给以后的缺信息提醒 */
+  warnTip?: string | null
   createTime?: Date
 }
 

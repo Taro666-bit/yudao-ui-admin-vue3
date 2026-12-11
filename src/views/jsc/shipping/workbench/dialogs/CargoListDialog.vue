@@ -1,6 +1,6 @@
 <template>
-  <!-- 货物清单弹窗（询价用；03「货物清单弹窗」）：一个 SKU 一行、不分供应商；末尾合计总体积、总重量；【复制】→ 格式化文本 -->
-  <Dialog v-model="dialogVisible" :title="`货物清单 · ${warehouseName}`" width="960px">
+  <!-- 货物清单弹窗（询价用；03「货物清单弹窗」）：一个 SKU 一行、不分供应商；末尾合计总体积、总重量；【复制】→ 格式化文本。标题 = 目的国家（v1.33 前是仓） -->
+  <Dialog v-model="dialogVisible" :title="`货物清单 · ${groupTitle}`" width="960px">
     <el-table :data="merged" border size="small" max-height="420">
       <el-table-column label="SKU" prop="sku" width="140" show-overflow-tooltip />
       <el-table-column label="品名" prop="name" min-width="160" show-overflow-tooltip />
@@ -43,6 +43,7 @@
 </template>
 
 <script setup lang="ts">
+import { DICT_TYPE, getDictLabel } from '@/utils/dict'
 import type { JscWaitingCargoGroupVO } from '@/api/jsc/shipping/container'
 import { JSC_EMPTY_HINT } from '@/views/jsc/components/list'
 import { formatNumber } from '@/views/jsc/components/format'
@@ -56,17 +57,21 @@ const { copyText } = useCopyText()
 
 const dialogVisible = ref(false)
 const group = ref<JscWaitingCargoGroupVO>()
-const warehouseName = ref('')
+/** 清单标题：目的国家名（v1.33）；字典没有这个码时退回国家码；没国家的老单组用固定文案 */
+const groupTitle = ref('')
 const merged = ref<CargoListRow[]>([])
 /** 体积是估算的行数（商品没填外箱尺寸；2026-12-03 v1.1） */
 const estimatedCount = computed(() => merged.value.filter((r) => r.volumeEstimated).length)
 /** 刚复制成功（按钮上短暂显示“已复制”） */
 const copied = ref(false)
 
-/** 打开：传一个仓的分组 */
+/** 打开：传一个国家的分组 */
 const open = (g: JscWaitingCargoGroupVO) => {
   group.value = g
-  warehouseName.value = g.warehouseName || '仓库'
+  // 没国家的组 = v1.33 前的老单：标题写清楚，别写个「目的国」发给货代
+  groupTitle.value = g.countryCode
+    ? getDictLabel(DICT_TYPE.JSC_COUNTRY, g.countryCode) || g.countryCode
+    : '未填目的国家（v1.33 前的老单）'
   merged.value = mergeCargoBySku(g.rows || [])
   copied.value = false
   dialogVisible.value = true
@@ -74,7 +79,7 @@ const open = (g: JscWaitingCargoGroupVO) => {
 
 const handleCopy = async () => {
   if (!group.value) return
-  const text = formatCargoList(warehouseName.value, merged.value, {
+  const text = formatCargoList(groupTitle.value, merged.value, {
     volumeTotal: group.value.volumeTotal ?? null,
     weightTotal: group.value.weightTotal ?? null
   })

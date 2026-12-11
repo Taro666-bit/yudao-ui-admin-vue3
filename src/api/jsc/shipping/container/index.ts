@@ -9,7 +9,8 @@ export interface JscContainerFormVO {
   blNo?: string | null
   containerNo?: string | null
   containerType: JscContainerType
-  warehouseId: number
+  /** 海外仓（v1.33 起非必填：货到目的国才知道放哪个仓；选了就校验存在） */
+  warehouseId?: number | null
   dispatchTime?: string | null
   dispatchPlace?: string | null
   driverPhone?: string | null
@@ -104,7 +105,8 @@ export interface JscContainerDetailVO {
   blNo?: string | null
   containerNo?: string | null
   containerType: JscContainerType
-  warehouseId: number
+  /** v1.33 起可空：柜子不再必填海外仓（货到目的国才知道放哪个仓） */
+  warehouseId?: number | null
   warehouseName?: string | null
   status: 'WAIT_LOAD' | 'READY'
   frozen: boolean
@@ -163,7 +165,7 @@ export interface JscOverCapacityVO {
   weightLimit?: number
 }
 
-/** 待装柜货物（§3.3.3；按仓分组，不分页） */
+/** 待装柜货物（§3.3.3；v1.33 起按目的国家分组，不分页） */
 export interface JscWaitingCargoRowVO extends JscPackParams {
   id: number
   purchaseOrderNo: string
@@ -185,17 +187,20 @@ export interface JscWaitingCargoRowVO extends JscPackParams {
   readyDate?: string | null
 }
 
+/** 一个国家的分组（v1.33 前按仓分组；warehouseId / warehouseName 是存量老单的仓，新单为空） */
 export interface JscWaitingCargoGroupVO {
-  warehouseId: number
+  /** 目的国家（字典 jsc_country） */
+  countryCode: string
+  warehouseId?: number | null
   warehouseName?: string | null
   rows: JscWaitingCargoRowVO[]
   volumeTotal?: number | null
   weightTotal?: number | null
 }
 
-/** 待装柜货物筛选 */
+/** 待装柜货物筛选（v1.33：按目的国家筛，不按仓） */
 export interface JscWaitingCargoReqVO {
-  warehouseId?: number
+  countryCode?: string
   projectId?: number
   supplierId?: number
   keyword?: string
@@ -264,7 +269,7 @@ export const sortContainer = (data: { containerId: number; supplierIds: number[]
   return request.put({ url: '/jsc/container/sort', data })
 }
 
-// 待装柜货物（按仓分组；pageNo / pageSize 接收但忽略，前端不传）
+// 待装柜货物（按目的国家分组；pageNo / pageSize 接收但忽略，前端不传）
 export const getWaitingCargoList = (params: JscWaitingCargoReqVO): Promise<JscWaitingCargoGroupVO[]> => {
   return request.get({ url: '/jsc/container/waiting-list', params })
 }

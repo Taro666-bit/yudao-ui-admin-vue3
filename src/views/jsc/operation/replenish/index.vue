@@ -85,7 +85,12 @@
       <el-table-column label="申请人" prop="applicantName" width="100" />
       <el-table-column label="店铺" prop="shopName" min-width="140" show-overflow-tooltip />
       <el-table-column label="项目" prop="projectName" min-width="120" show-overflow-tooltip />
-      <el-table-column label="目的海外仓" prop="warehouseName" min-width="140" show-overflow-tooltip />
+      <el-table-column label="目的国家" min-width="110">
+        <template #default="{ row }">
+          <dict-tag v-if="row.countryCode" :type="DICT_TYPE.JSC_COUNTRY" :value="row.countryCode" />
+          <span v-else>-</span>
+        </template>
+      </el-table-column>
       <el-table-column label="SKU 数" prop="skuCount" width="90" align="right" />
       <el-table-column label="数量合计" prop="qtyTotal" width="100" align="right" />
       <el-table-column label="状态" width="90" align="center">
@@ -155,6 +160,7 @@
 <script setup lang="ts">
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessageBox } from 'element-plus'
+import { DICT_TYPE } from '@/utils/dict'
 import * as UserApi from '@/api/system/user'
 import { useUserStore } from '@/store/modules/user'
 import * as ReplenishApi from '@/api/jsc/operation/replenish'

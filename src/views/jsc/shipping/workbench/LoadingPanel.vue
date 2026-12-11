@@ -52,7 +52,10 @@
               </el-button>
               <b>{{ c.containerNo || '柜号未填' }}</b>
               <span v-if="!c.containerNo" class="text-warning">（柜号未填）</span>
-              <span class="text-gray-500">{{ c.containerType }} · {{ c.warehouseName }}</span>
+              <span class="text-gray-500">{{ c.containerType }}</span>
+              <!-- 目的国家取船讯的；柜子自己的海外仓 v1.33 起可空，有才显示 -->
+              <dict-tag v-if="vessel.destCountry" :type="DICT_TYPE.JSC_COUNTRY" :value="vessel.destCountry" />
+              <span v-if="c.warehouseName" class="text-gray-500">→ {{ c.warehouseName }}</span>
               <span :class="{ 'text-red-500': c.volumeOver }">体积 {{ formatNumber(c.volumeUsed) }} / {{ formatNumber(c.capacityVolume) }}</span>
               <span :class="{ 'text-red-500': c.weightOver }">重量 {{ formatNumber(c.weightUsed) }} / {{ formatNumber(c.weightLimit) }}</span>
               <span>{{ c.supplierCount }} 块 · {{ c.skuCount }} SKU</span>
@@ -156,6 +159,7 @@
 <script setup lang="ts">
 import * as ContainerApi from '@/api/jsc/shipping/container'
 import * as VesselApi from '@/api/jsc/shipping/vessel'
+import { DICT_TYPE } from '@/utils/dict'
 import type {
   JscContainerDetailVO,
   JscLoadItemVO,
@@ -309,14 +313,27 @@ const dispatchDialogRef = ref<InstanceType<typeof DispatchDialog>>()
 const checkDialogRef = ref<InstanceType<typeof CheckDialog>>()
 const siDialogRef = ref<InstanceType<typeof SiDialog>>()
 
-/** 【装柜】：拉详情 + 该仓候选行 → 弹窗 */
+/**
+ * 【装柜】：拉详情 + 该船讯目的国的候选行 → 弹窗（v1.33：按国家匹配，不按柜子的仓；柜子的仓现在可空、装柜时也用不上）。
+ * 候选 = waiting-list 按船讯目的国筛出来的那一组（后端同样校验「采购单目的国家 = 船讯目的国」，不同国的货装不进去）。
+ * 船讯没填目的国是异常状态（建船讯必填）：拦住提示去补，不悄悄列全部国家的货——那会把别国的货装进来。
+ */
 const handleLoad = async (c: JscContainerVO) => {
+  const destCountry = props.vessel.destCountry
+  if (!destCountry) {
+    message.warning('这条船讯没有目的国，先去「编辑船讯」补上再装柜')
+    return
+  }
   const [detail, groups] = await Promise.all([
     ContainerApi.getContainerDetail(c.id),
-    ContainerApi.getWaitingCargoList({ warehouseId: c.warehouseId })
+    ContainerApi.getWaitingCargoList({ countryCode: destCountry })
   ])
   details[c.id] = detail
-  loadDialogRef.value?.open({ container: detail, waiting: (groups[0]?.rows || []) as JscWaitingCargoRowVO[] })
+  loadDialogRef.value?.open({
+    container: detail,
+    waiting: (groups[0]?.rows || []) as JscWaitingCargoRowVO[],
+    destCountry
+  })
 }
 
 const handleDispatch = async (c: JscContainerVO) => {

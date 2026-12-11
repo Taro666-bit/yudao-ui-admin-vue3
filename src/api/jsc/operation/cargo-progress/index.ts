@@ -37,8 +37,11 @@ export interface JscCargoProgressVO {
   projectName?: string
   shopId?: number | null
   shopName?: string
+  /** 目的国家（取采购单单头；v1.33 替代海外仓） */
+  countryCode?: string | null
+  /** v1.33 起不再使用：只有存量老单还带仓，新单为空 */
   warehouseId?: number | null
-  warehouseName?: string
+  warehouseName?: string | null
   productId: number
   productSku?: string
   productName?: string
@@ -63,7 +66,7 @@ export const getCargoProgressPage = (
     projectId?: number
     shopId?: number
     keyword?: string // SKU / 品名模糊
-    warehouseId?: number
+    countryCode?: string // 目的国家（v1.33）
     vesselStatus?: string
   }
 ) => {

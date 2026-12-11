@@ -1,5 +1,5 @@
 <template>
-  <!-- 提交申请（带明细表，960px）：店铺带出项目和目的仓；行上选 SKU、填补货数量 -->
+  <!-- 提交申请（带明细表，960px）：店铺带出项目和目的国家；行上选 SKU、填补货数量 -->
   <Dialog v-model="dialogVisible" title="提交申请" width="960px" :before-close="closeGuard.beforeClose">
     <el-form ref="formRef" :model="formData" :rules="formRules" label-width="110px">
       <el-row>
@@ -15,9 +15,23 @@
           </el-form-item>
         </el-col>
         <el-col :span="12">
-          <el-form-item label="目的海外仓" prop="warehouseId">
-            <ArchiveSelect archive="warehouse" v-model="formData.warehouseId" />
-            <div class="w-full text-12px leading-18px text-gray-400">带出店铺绑定的仓，可改</div>
+          <!-- 目的国家（v1.33 替代目的海外仓）：带出店铺的国家，可改；只列项目涉及的国家 -->
+          <el-form-item label="目的国家" prop="countryCode">
+            <el-select
+              v-model="formData.countryCode"
+              filterable
+              class="w-1/1"
+              :disabled="!formData.shopId"
+              :placeholder="formData.shopId ? '请选择目的国家' : '选店铺后带出，可改'"
+              :no-data-text="countryNoDataText"
+            >
+              <el-option
+                v-for="dict in countryOptions"
+                :key="dict.value"
+                :label="dict.label"
+                :value="dict.value"
+              />
+            </el-select>
           </el-form-item>
         </el-col>
       </el-row>
@@ -73,6 +87,8 @@
 </template>
 
 <script setup lang="ts">
+import { DICT_TYPE, getStrDictOptions, type StringDictDataType } from '@/utils/dict'
+import * as ProjectApi from '@/api/jsc/basedata/project'
 import * as ReplenishApi from '@/api/jsc/operation/replenish'
 import ArchiveSelect from '@/views/jsc/components/ArchiveSelect.vue'
 import { useDirtyClose } from '@/views/jsc/components/useDirtyClose'
@@ -89,16 +105,18 @@ const formRef = ref()
 
 type ReplenishForm = {
   shopId?: number
-  projectName?: string // 只显示，不传后端（项目由店铺带出）
-  warehouseId?: number
+  projectId?: number // 只用来取项目的涉及国家，不传后端（项目由店铺带出）
+  projectName?: string // 只显示，不传后端
+  countryCode?: string
   remark?: string
   items: { productId?: number; qty?: number }[]
 }
 
 const defaultFormData = (): ReplenishForm => ({
   shopId: undefined,
+  projectId: undefined,
   projectName: undefined,
-  warehouseId: undefined,
+  countryCode: undefined,
   remark: undefined,
   items: [{ productId: undefined, qty: undefined }]
 })
@@ -107,17 +125,37 @@ const closeGuard = useDirtyClose(() => formData.value)
 
 const formRules = {
   shopId: [{ required: true, message: '店铺不能为空', trigger: 'change' }],
-  warehouseId: [{ required: true, message: '目的海外仓不能为空', trigger: 'change' }]
+  countryCode: [{ required: true, message: '目的国家不能为空', trigger: 'change' }]
 }
 const itemRules = {
   productId: [{ required: true, message: '请选择 SKU', trigger: 'change' }],
   qty: [{ required: true, message: '请填写补货数量', trigger: 'change' }]
 }
 
-/** 选了店铺：带出项目，目的仓先带店铺绑定的仓（可改） */
-const onShopChange = (shop: JscArchiveVO | undefined) => {
+const allCountryOptions = () => getStrDictOptions(DICT_TYPE.JSC_COUNTRY)
+/** 国家下拉的选项：没选店铺 = 全部字典；选了店铺 = 该店铺所属项目的涉及国家 */
+const countryOptions = ref<StringDictDataType[]>(allCountryOptions())
+const countryNoDataText = computed(() =>
+  formData.value.projectId && !countryOptions.value.length ? '这个项目还没有配涉及国家，请联系管理员补' : '没有可选的国家'
+)
+
+/**
+ * 选了店铺（v1.33）：带出项目，目的国家带出店铺自己的国家（店铺本来就在一国），可改；
+ * 下拉收窄到项目的涉及国家（一个项目可能在多国有店铺）。走不需要权限的接口（运营员工没有 jsc:project:query，
+ * getProject 会返回 200+null 让下拉静默退化成全部国家）。拿不到不影响表单（下拉给全部，保存时后端拦）。
+ */
+const onShopChange = async (shop: JscArchiveVO | undefined) => {
+  formData.value.projectId = shop?.projectId
   formData.value.projectName = shop?.projectName
-  formData.value.warehouseId = shop?.warehouseId
+  const shopCountry: string | undefined = shop?.countryCode
+  formData.value.countryCode = shopCountry
+  if (!shop?.projectId) {
+    countryOptions.value = allCountryOptions()
+    return
+  }
+  const codes: string[] = (await ProjectApi.getProjectCountryCodes(shop.projectId)) || []
+  const options = allCountryOptions()
+  countryOptions.value = codes.length ? options.filter((dict) => codes.includes(dict.value)) : options
 }
 
 const addItem = () => {
@@ -143,7 +181,7 @@ const submitForm = async () => {
   try {
     await ReplenishApi.submitReplenish({
       shopId: formData.value.shopId!,
-      warehouseId: formData.value.warehouseId!,
+      countryCode: formData.value.countryCode!,
       remark: formData.value.remark || undefined,
       items: formData.value.items.map((item) => ({ productId: item.productId!, qty: item.qty! }))
     })
@@ -157,6 +195,7 @@ const submitForm = async () => {
 
 const resetForm = () => {
   formData.value = defaultFormData()
+  countryOptions.value = allCountryOptions()
   formRef.value?.clearValidate()
   closeGuard.reset()
 }

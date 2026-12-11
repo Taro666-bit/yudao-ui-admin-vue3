@@ -84,13 +84,13 @@ export const mergeCargoBySku = (rows: JscWaitingCargoGroupVO['rows']): CargoList
   return [...map.values()]
 }
 
-/** 货物清单（询价用）：仓 → 一个 SKU 一行 → 合计总体积、总重量；估算的体积后面带 ≈ */
+/** 货物清单（询价用）：目的国家 → 一个 SKU 一行 → 合计总体积、总重量；估算的体积后面带 ≈。title 是国家名（v1.33 前是仓名） */
 export const formatCargoList = (
-  warehouseName: string,
+  title: string,
   rows: CargoListRow[],
   totals: { volumeTotal: number | null; weightTotal: number | null }
 ): string => {
-  if (!rows.length) return `【货物清单】${warehouseName}\n（没有等装柜的货）`
+  if (!rows.length) return `【货物清单】${title}\n（没有等装柜的货）`
   const body = table(
     ['SKU', '品名', '待装柜数', '单件体积', '单件毛重', '体积合计', '重量合计'],
     rows.map((r) => [
@@ -105,7 +105,7 @@ export const formatCargoList = (
   )
   const estimated = rows.filter((r) => r.volumeEstimated).length
   return [
-    `【货物清单】${warehouseName}`,
+    `【货物清单】${title}`,
     body,
     `合计：体积 ${num(totals.volumeTotal)} m³，重量 ${num(totals.weightTotal)} kg`,
     ...(estimated ? [`注：${estimated} 行体积带 ≈ 是按单件体积估的（商品没填外箱尺寸）`] : [])

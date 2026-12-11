@@ -1,5 +1,5 @@
 <template>
-  <!-- ① 页签 + ② 筛选：项目、店铺、SKU/品名、海外仓、航程状态（只读页，无数字卡、无操作按钮） -->
+  <!-- ① 页签 + ② 筛选：项目、店铺、SKU/品名、目的国家、航程状态（只读页，无数字卡、无操作按钮） -->
   <ContentWrap>
     <el-tabs v-model="tab" class="-mb-15px" @tab-change="onTabChange">
       <el-tab-pane label="全部" name="all" />
@@ -39,10 +39,15 @@
           class="!w-240px"
         />
       </el-form-item>
-      <el-form-item label="海外仓" prop="warehouseId">
-        <div class="!w-240px">
-          <ArchiveSelect archive="warehouse" v-model="queryParams.warehouseId" />
-        </div>
+      <el-form-item label="目的国家" prop="countryCode">
+        <el-select v-model="queryParams.countryCode" placeholder="请选择国家/地区" clearable filterable class="!w-240px">
+          <el-option
+            v-for="dict in getStrDictOptions(DICT_TYPE.JSC_COUNTRY)"
+            :key="dict.value"
+            :label="dict.label"
+            :value="dict.value"
+          />
+        </el-select>
       </el-form-item>
       <el-form-item label="航程状态" prop="vesselStatus">
         <el-select v-model="queryParams.vesselStatus" placeholder="请选择" clearable class="!w-240px">
@@ -70,7 +75,12 @@
       <el-table-column label="店铺" min-width="110" show-overflow-tooltip>
         <template #default="{ row }">{{ row.shopName || '-' }}</template>
       </el-table-column>
-      <el-table-column label="目的海外仓" prop="warehouseName" min-width="130" show-overflow-tooltip />
+      <el-table-column label="目的国家" min-width="110">
+        <template #default="{ row }">
+          <dict-tag v-if="row.countryCode" :type="DICT_TYPE.JSC_COUNTRY" :value="row.countryCode" />
+          <span v-else>-</span>
+        </template>
+      </el-table-column>
       <el-table-column label="采购数" width="80" align="right">
         <template #default="{ row }"><JscQtyChain :row="row" field="qty" /></template>
       </el-table-column>
@@ -134,6 +144,7 @@
 import * as CargoProgressApi from '@/api/jsc/operation/cargo-progress'
 import type { JscCargoProgressTab, JscCargoProgressVO } from '@/api/jsc/operation/cargo-progress'
 import { JSC_PAGE_SIZE } from '@/api/jsc/common/constants'
+import { DICT_TYPE, getStrDictOptions } from '@/utils/dict'
 import ArchiveSelect from '@/views/jsc/components/ArchiveSelect.vue'
 import JscStatusTag from '@/views/jsc/components/JscStatusTag.vue'
 import JscQtyChain from '@/views/jsc/components/JscQtyChain.vue'
@@ -159,7 +170,7 @@ const queryParams = reactive({
   projectId: undefined as number | undefined,
   shopId: undefined as number | undefined,
   keyword: undefined as string | undefined,
-  warehouseId: undefined as number | undefined,
+  countryCode: undefined as string | undefined,
   vesselStatus: undefined as string | undefined
 })
 const queryFormRef = ref()

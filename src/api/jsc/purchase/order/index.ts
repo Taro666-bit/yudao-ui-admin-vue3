@@ -57,8 +57,11 @@ export interface JscPurchaseOrderVO {
   projectName?: string
   shopId?: number | null
   shopName?: string
-  warehouseId: number
-  warehouseName?: string
+  /** 目的国家（字典 jsc_country；v1.33 起替代目的海外仓；已装柜后不能改） */
+  countryCode: string
+  /** v1.33 起不再使用：只有存量老单还带仓，新单为空 */
+  warehouseId?: number | null
+  warehouseName?: string | null
   sourceType: string // JscPurchaseOrderSourceTypeEnum
   replenishId?: number | null
   taxPercent?: number | null
@@ -97,7 +100,7 @@ export const createPurchaseOrder = (data: {
   supplierId: number
   projectId: number
   shopId?: number
-  warehouseId: number
+  countryCode: string // 目的国家（必填，且必须在项目的涉及国家里）
   taxPercent?: number
   paymentDays?: number
   settleMethod?: string | null
@@ -119,7 +122,7 @@ export const updatePurchaseOrder = (data: {
   supplierId?: number | null
   projectId: number
   shopId?: number | null
-  warehouseId: number
+  countryCode: string // 已有装柜记录时后端拦「不能改目的国家」
   taxPercent?: number | null
   paymentDays?: number | null
   settleMethod?: string | null

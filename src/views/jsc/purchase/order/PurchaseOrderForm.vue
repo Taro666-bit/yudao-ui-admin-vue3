@@ -114,14 +114,35 @@
         <el-col :span="8">
           <el-form-item label="店铺">
             <el-input v-if="readonly" :model-value="formData.shopName || '-'" disabled />
-            <!-- 非必填；只列该项目的店铺；选了带出仓 -->
-            <ArchiveSelect v-else archive="shop" v-model="formData.shopId" :filter="shopFilter" @change="onShopChange" />
+            <!-- 非必填；只列该项目的店铺（v1.33：店铺不再绑仓，选了不再带出仓） -->
+            <ArchiveSelect v-else archive="shop" v-model="formData.shopId" :filter="shopFilter" />
           </el-form-item>
         </el-col>
         <el-col :span="8">
-          <el-form-item label="目的海外仓" prop="warehouseId">
-            <el-input v-if="readonly" :model-value="formData.warehouseName" disabled />
-            <ArchiveSelect v-else archive="warehouse" v-model="formData.warehouseId" />
+          <!-- 目的国家（v1.33 替代目的海外仓）：只列项目涉及的国家；已有装柜记录后不能改（后端拦，前端置灰） -->
+          <el-form-item label="目的国家" prop="countryCode">
+            <el-input v-if="readonly" :model-value="countryText(formData.countryCode)" disabled />
+            <div v-else class="w-full">
+              <el-select
+                v-model="formData.countryCode"
+                filterable
+                class="w-1/1"
+                :disabled="countryLocked"
+                :placeholder="countryPlaceholder"
+                :no-data-text="countryNoDataText"
+              >
+                <el-option
+                  v-for="dict in countryOptions"
+                  :key="dict.value"
+                  :label="dict.label"
+                  :value="dict.value"
+                />
+              </el-select>
+              <div v-if="countryLocked" class="w-full text-12px leading-18px text-gray-400">已有装柜记录，不能改目的国家</div>
+              <div v-else-if="formData.warehouseName" class="w-full text-12px leading-18px text-gray-400">
+                老单的目的海外仓：{{ formData.warehouseName }}
+              </div>
+            </div>
           </el-form-item>
         </el-col>
         <el-col :span="8">
@@ -310,6 +331,7 @@
 <script setup lang="ts">
 import { useRouter } from 'vue-router'
 import { ElMessageBox } from 'element-plus'
+import { DICT_TYPE, getStrDictOptions, type StringDictDataType } from '@/utils/dict'
 import * as PurchaseOrderApi from '@/api/jsc/purchase/order'
 import {
   JscPurchaseOrderSourceTypeEnum,
@@ -318,6 +340,7 @@ import {
   type JscPurchaseOrderVO
 } from '@/api/jsc/purchase/order'
 import * as ProductApi from '@/api/jsc/basedata/product'
+import * as ProjectApi from '@/api/jsc/basedata/project'
 import * as SupplierApi from '@/api/jsc/basedata/supplier'
 import { hasPermission } from '@/directives/permission/hasPermi'
 import ArchiveSelect from '@/views/jsc/components/ArchiveSelect.vue'
@@ -342,9 +365,9 @@ type OrderItem = Omit<JscPurchaseOrderItemVO, 'productId' | 'qty'> & {
   productSuppliers?: ProductApi.JscProductSupplierVO[]
 }
 
-type OrderForm = Omit<JscPurchaseOrderVO, 'items' | 'projectId' | 'warehouseId'> & {
+type OrderForm = Omit<JscPurchaseOrderVO, 'items' | 'projectId' | 'countryCode'> & {
   projectId?: number
-  warehouseId?: number
+  countryCode?: string
   items: OrderItem[]
 }
 
@@ -408,6 +431,7 @@ const defaultFormData = (): OrderForm => ({
   projectName: undefined,
   shopId: undefined,
   shopName: undefined,
+  countryCode: undefined,
   warehouseId: undefined,
   warehouseName: undefined,
   sourceType: JscPurchaseOrderSourceTypeEnum.MANUAL,
@@ -434,7 +458,7 @@ const positive = (msg: string) => ({
 const formRules = computed(() => ({
   supplierId: strict.value ? required('供应商不能为空') : [],
   projectId: strict.value ? required('项目不能为空') : [],
-  warehouseId: strict.value ? required('目的海外仓不能为空') : [],
+  countryCode: strict.value ? required('目的国家不能为空') : [],
   taxPercent: strict.value ? required('税点不能为空') : [],
   paymentDays: strict.value ? required('账期不能为空') : [],
   settleMethod: strict.value ? required('请选择结算方式') : []
@@ -562,17 +586,58 @@ const onSupplierChange = async (record: JscArchiveVO | undefined) => {
   }
 }
 
-/** 换项目：店铺只列该项目的店铺，原来选的店铺清掉 */
-const onProjectChange = () => {
+/**
+ * 换项目（v1.33）：店铺只列该项目的店铺，原来选的店铺清掉；目的国家只列项目的涉及国家，原选的不在里面也清掉。
+ * ShopForm 的做法是「选了项目就按 countryCodes 收窄」，这里照搬；拿项目详情失败不影响表单（下拉退回全部）。
+ */
+const onProjectChange = async (record: JscArchiveVO | undefined) => {
   formData.value.shopId = undefined
+  await narrowCountryOptions(record?.id, true)
 }
+
+// ======================== 目的国家（v1.33 替代目的海外仓） ========================
+const allCountryOptions = () => getStrDictOptions(DICT_TYPE.JSC_COUNTRY)
+/** 国家下拉的选项：没选项目 = 全部字典（保存时后端拦「不在项目涉及国家里」）；选了项目 = 该项目的涉及国家 */
+const countryOptions = ref<StringDictDataType[]>(allCountryOptions())
+
+/**
+ * 按项目收窄国家下拉。clearOutside = true：已选国家不在项目涉及国家里就清掉（用户手选换项目时）；
+ * clearOutside = false：回填时不清（老单的国家可能已不在项目里，要能回显出来让用户看到，保存时后端会拦）。
+ */
+const narrowCountryOptions = async (projectId: number | undefined, clearOutside: boolean) => {
+  if (!projectId) {
+    countryOptions.value = allCountryOptions()
+    return
+  }
+  let codes: string[] = []
+  // 走不需要权限的接口（见 getProjectCountryCodes 的说明）。接口失败 → null → 按「没配涉及国家」处理（下拉给全部，保存时后端拦）
+  codes = (await ProjectApi.getProjectCountryCodes(projectId)) || []
+  const options = allCountryOptions()
+  // 项目没配涉及国家 → 不收窄（下拉给全部，保存时后端拦）
+  countryOptions.value = codes.length ? options.filter((dict) => codes.includes(dict.value)) : options
+  const picked = formData.value.countryCode
+  if (clearOutside && picked && !codes.includes(picked)) {
+    formData.value.countryCode = undefined
+  }
+}
+
+/** 已有装柜记录 → 目的国家不能改（后端 PURCHASE_ORDER_COUNTRY_LOCKED 同口径；已装柜数 = 0 的行在柜里也可能有记录，所以装了就不能动） */
+const countryLocked = computed(
+  () => formType.value === 'update' && formData.value.items.some((item) => (item.loadedQty || 0) > 0)
+)
+const countryPlaceholder = computed(() => (formData.value.projectId ? '请选择目的国家' : '先选项目；没选项目时列全部国家'))
+const countryNoDataText = computed(() =>
+  formData.value.projectId && !countryOptions.value.length ? '这个项目还没有配涉及国家，去项目页补' : '没有可选的国家'
+)
+/** 查看态显示国家名（字典没同步到时退回国家码） */
+const countryText = (code?: string | null) => {
+  if (!code) return '-'
+  return allCountryOptions().find((dict) => dict.value === code)?.label || code
+}
+
 /** 店铺下拉只列该项目的店铺（没选项目时列全部） */
 const shopFilter = (shop: JscArchiveVO) =>
   !formData.value.projectId || shop.projectId === formData.value.projectId
-/** 选了店铺带出仓（补货转来的已带出，可清除） */
-const onShopChange = (shop: JscArchiveVO | undefined) => {
-  if (shop?.warehouseId) formData.value.warehouseId = shop.warehouseId
-}
 
 /** 行上选了 SKU：带出单件体积、毛重；新建且单头还没选供应商 → 把这个 SKU 的默认供应商带到单头（以第一行为准） */
 const onProductChange = async (row: OrderItem, record: JscArchiveVO | undefined) => {
@@ -646,6 +711,8 @@ const open = async (type: FormType, id?: number) => {
       if (data.supplierId) {
         await loadSupplier(data.supplierId, false)
       }
+      // 回填后按档案上的项目收窄国家下拉；不清已选（老单的国家可能不在项目里，要能回显，保存时后端拦）
+      await narrowCountryOptions(data.projectId, false)
       closeGuard.reset()
     } finally {
       formLoading.value = false
@@ -656,15 +723,15 @@ defineExpose({ open })
 
 const emit = defineEmits(['success'])
 
-/** 组装接口入参（只带任务书 §3.3 列的字段；草稿保存时可空的字段传 null） */
+/** 组装接口入参（只带任务书 §3.3 列的字段；草稿保存时可空的字段传 null；目的国家不传 null——草稿也必填） */
 const buildPayload = (isUpdate: boolean) => {
-  const { supplierId, projectId, shopId, warehouseId, taxPercent, paymentDays, settleMethod, remark, items } = formData.value
+  const { supplierId, projectId, shopId, countryCode, taxPercent, paymentDays, settleMethod, remark, items } = formData.value
   const empty = isUpdate ? null : undefined
   return {
     supplierId: supplierId ?? empty,
     projectId: projectId!,
     shopId: shopId ?? empty,
-    warehouseId: warehouseId!,
+    countryCode: countryCode!,
     taxPercent: taxPercent ?? empty,
     paymentDays: paymentDays ?? empty,
     settleMethod: settleMethod ?? empty,
@@ -734,6 +801,7 @@ const submitForm = async (submit: boolean) => {
 
 const resetForm = () => {
   formData.value = defaultFormData()
+  countryOptions.value = allCountryOptions()
   formRef.value?.clearValidate()
   closeGuard.reset()
 }
