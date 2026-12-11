@@ -50,3 +50,34 @@ export const rowSupplierMismatch = (
   if (supplierId == null || row.productId == null) return false
   return !(row.productSuppliers || []).some((rel) => rel.supplierId === supplierId)
 }
+
+/**
+ * 给行补上"这个 SKU 的供货清单"（2026-12-11 修 v1.31 的 bug）。
+ *
+ * 行上的 productSuppliers 原来只在"行上手选 SKU"那一刻（onProductChange）才取。
+ * 打开【编辑】已有单时没人手选 → 清单是空的 → rowSupplierMismatch 把每行都判成"这家不供" →
+ * 明明登记过也标红、保存被拦（Taro 12-11 报：编辑 PO-20261211-001，宁波甲供 SF00001 却标红）。
+ *
+ * 修法：商品精简列表（list-simple）每条都自带 suppliers，拿它按 productId 给每一行补上，不发新请求。
+ * 行上已有清单的（手选过 SKU 的）也用列表里的覆盖，保持最新——换供应商不会重新取商品详情，旧清单不能留着。
+ * 列表里找不到这个商品（停用了 / 被删了）→ 清单留空，由保存时的校验照常拦。
+ *
+ * @returns 补上了几行
+ */
+export const fillRowProductSuppliers = (
+  rows: { productId?: number | null; productSuppliers?: JscProductSupplierVO[] | null }[],
+  products: ProductOption[]
+): number => {
+  const byId = new Map<number, ProductOption>()
+  products.forEach((product) => {
+    if (product.id != null) byId.set(product.id, product)
+  })
+  let filled = 0
+  rows.forEach((row) => {
+    const product = row.productId != null ? byId.get(row.productId) : undefined
+    if (!product) return
+    row.productSuppliers = product.suppliers || []
+    filled++
+  })
+  return filled
+}

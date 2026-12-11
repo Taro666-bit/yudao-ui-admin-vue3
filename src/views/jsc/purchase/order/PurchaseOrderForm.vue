@@ -327,6 +327,7 @@ import { useDirtyClose } from '@/views/jsc/components/useDirtyClose'
 import { formatAmount, formatNumber, formatPrice } from '@/views/jsc/components/format'
 import {
   countSuppliedProducts,
+  fillRowProductSuppliers,
   isSuppliedBy,
   rowSupplierMismatch,
   type ProductOption
@@ -484,10 +485,27 @@ const skuOptionFilter = (row: OrderItem) => (item: JscArchiveVO) => {
   return isSuppliedBy(option, supplierId)
 }
 
-/** 这家供应商登记供货的 SKU 数（下拉数据要等子组件取回来；用第一行 ArchiveSelect 的 whenLoaded 之后的选项数不好拿，直接再调一次精简列表） */
+/**
+ * 这家供应商登记供货的 SKU 数（下拉数据要等子组件取回来；用第一行 ArchiveSelect 的 whenLoaded 之后的选项数不好拿，直接再调一次精简列表）。
+ * 这份列表同时用来给【编辑】已有单的每一行补供货清单（见 fillRowSuppliers）。
+ */
 const allProductOptions = ref<ProductOption[]>([])
 const loadProductOptions = async () => {
   allProductOptions.value = ((await ProductApi.getSimpleProductList()) || []) as ProductOption[]
+  // 列表到了就把行上的供货清单补一遍（编辑已有单、或列表比订单数据晚到的时候用）
+  fillRowSuppliers()
+  return allProductOptions.value
+}
+
+/**
+ * 给每一行补"这个 SKU 的供货清单"（2026-12-11 修 v1.31 的 bug）。
+ * 清单原来只在行上手选 SKU 那一刻才取 → 打开【编辑】已有单时是空的 → 明明登记过也标红、保存被拦。
+ * 商品精简列表每条自带 suppliers，拿它按 productId 补，不发新请求。
+ */
+const fillRowSuppliers = () => {
+  if (formData.value.items.length) {
+    fillRowProductSuppliers(formData.value.items, allProductOptions.value)
+  }
 }
 
 /** 选了供应商但这家一个 SKU 都没登记 → 下拉给一句贴切的话；其它情况不传（用 ArchiveSelect 默认提示） */
@@ -622,6 +640,9 @@ const open = async (type: FormType, id?: number) => {
         remark: data.remark || undefined,
         items: (data.items || []).map((item) => ({ ...item }))
       }
+      // 编辑已有单：行上的 SKU 是带出来的、没人手选 → 供货清单要在这里补上，否则会被误判成"这家不供"（2026-12-11）
+      // 商品列表可能比订单数据早到（loadProductOptions 里也补了一次）→ 两个到达点各补一次，后到的生效
+      fillRowSuppliers()
       if (data.supplierId) {
         await loadSupplier(data.supplierId, false)
       }
