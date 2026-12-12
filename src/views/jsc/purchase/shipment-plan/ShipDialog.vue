@@ -44,7 +44,7 @@
         <!-- 数量 > 待出数 → 标红、拦住（03 〇节“拦”的那一列） -->
         <template #default="{ row }">
           <el-input-number
-            v-model="row.qty"
+            v-model="row.shipQty"
             :min="1"
             :precision="0"
             :controls="false"
