@@ -77,13 +77,30 @@ export const currencyText = (currency?: string | null): string => {
  *  权限 / 接口走函数内动态 import（模块级 import 会把 user store 拖进 node 里的 spec）。 */
 export const loadVesselOptions = async (pageSize = 100): Promise<JscVesselVO[]> => {
   const { checkPermi } = await import('@/utils/permission')
-  if (!checkPermi(['jsc:vessel:query'])) return []
-  try {
-    const { getVesselPage } = await import('@/api/jsc/shipping/vessel')
-    // tab 不传（默认 waitLoad 只出未出运的，够不了费用场景）→ 不带 tab 也不带 status，全量一页兜底
-    const data = await getVesselPage({ pageNo: 1, pageSize })
-    return data.list || []
-  } catch {
-    return []
+  const map = new Map<number, JscVesselVO>()
+  if (checkPermi(['jsc:vessel:query'])) {
+    try {
+      const { getVesselPage } = await import('@/api/jsc/shipping/vessel')
+      const data = await getVesselPage({ pageNo: 1, pageSize })
+      for (const item of data.list || []) {
+        if (item.id) map.set(item.id, item)
+      }
+    } catch {
+      // 忽略单路失败，继续尝试另一路
+    }
   }
+  if (checkPermi(['jsc:simple-shipping:query'])) {
+    try {
+      const { getSimpleVesselPage } = await import('@/api/jsc/shipping/simple')
+      const data = await getSimpleVesselPage({ pageNo: 1, pageSize, tab: 'all' })
+      for (const item of data.list || []) {
+        if (item.id && !map.has(item.id)) {
+          map.set(item.id, { id: item.id, voyage: item.voyage } as JscVesselVO)
+        }
+      }
+    } catch {
+      // 忽略
+    }
+  }
+  return [...map.values()]
 }
