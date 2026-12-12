@@ -54,6 +54,7 @@ export interface JscCargoProgressVO {
   rowStatus: string
   stage: JscCargoStage
   closeSnapshot?: JscCloseSnapshotVO | null
+  closeReason?: string | null // 关闭原因（v1.34 新增，选填）
   containerNo?: string | null // 首个柜号
   containerCount?: number // 柜数
   vessels: JscCargoVesselVO[]

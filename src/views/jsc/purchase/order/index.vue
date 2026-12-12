@@ -4,7 +4,8 @@
     <el-tabs v-model="tab" class="-mb-15px" @tab-change="onTabChange">
       <el-tab-pane label="草稿" name="draft" />
       <el-tab-pane label="进行中" name="inProgress" />
-      <el-tab-pane label="已出完" name="finished" />
+      <el-tab-pane label="已完结" name="finished" />
+      <el-tab-pane label="已关闭" name="closed" />
       <el-tab-pane label="全部" name="all" />
     </el-tabs>
     <el-form
@@ -113,8 +114,13 @@
       <el-table-column label="已出数合计" width="100" align="right">
         <template #default="{ row }">{{ formatNumber(row.shippedQtyTotal) }}</template>
       </el-table-column>
-      <el-table-column label="行进度（已出完行/总行）" width="150" align="center">
-        <template #default="{ row }">{{ row.finishedItemCount ?? 0 }}/{{ row.itemCount ?? 0 }}</template>
+      <el-table-column label="行进度（已出完/总行）" width="160" align="center">
+        <template #default="{ row }">
+          <span>{{ row.finishedItemCount ?? 0 }}/{{ row.itemCount ?? 0 }}</span>
+          <span v-if="(row.closedItemCount ?? 0) > 0" class="ml-4px text-12px text-gray-400">
+            （{{ row.closedItemCount }}关）
+          </span>
+        </template>
       </el-table-column>
       <el-table-column label="创建人" prop="creatorName" width="100" />
       <el-table-column label="创建时间" prop="createTime" width="160" :formatter="dateFormatter" />
@@ -126,9 +132,9 @@
       <el-table-column label="操作" width="210" align="center" fixed="right">
         <template #default="{ row }">
           <el-button link type="primary" @click="formRef?.open('view', row.id)">查看</el-button>
-          <!-- 已出完的单不再有可改的行 -->
+          <!-- v1.34：已完结、已关闭均为终态，不可编辑 -->
           <el-button
-            v-if="row.status !== 'FINISHED'"
+            v-if="row.status === 'DRAFT' || row.status === 'IN_PROGRESS'"
             link
             type="primary"
             @click="formRef?.open('update', row.id)"
@@ -147,9 +153,9 @@
           >
             提交
           </el-button>
-          <!-- 仅草稿，或所有行已出数 = 0 才能删；不满足由后端拦 -->
+          <!-- v1.34：仅草稿，或进行中且无出货、无已关闭行才可删（从未装柜由后端最终兜底） -->
           <el-button
-            v-if="row.status === 'DRAFT' || !row.shippedQtyTotal"
+            v-if="row.status === 'DRAFT' || (row.status === 'IN_PROGRESS' && !row.shippedQtyTotal && !(row.closedItemCount ?? 0))"
             link
             type="danger"
             @click="handleDelete(row)"

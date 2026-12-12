@@ -12,7 +12,7 @@ export enum JscPurchaseOrderSourceTypeEnum {
   REPLENISH = 'REPLENISH' // 补货申请转来
 }
 
-/** 关闭快照（未关闭的行后端返回 null；悬停文案“关闭时未出 X 件”的 X = pendingQtyBefore） */
+/** 关闭快照（未关闭的行后端返回 null；悬停文案按实际作废未发数 qty − shippedQty 算，v1.34） */
 export interface JscCloseSnapshotVO {
   qty: number
   shippedQtyBefore: number
@@ -41,6 +41,7 @@ export interface JscPurchaseOrderItemVO {
   closed?: boolean
   rowStatus?: string // WAIT_SHIP / SHIPPED / FINISHED / CLOSED（后端按实时数量算）
   closeSnapshot?: JscCloseSnapshotVO | null
+  closeReason?: string | null // 关闭原因（v1.34 新增，选填）
   volume?: number | null // 采购数 × 单件体积
   weight?: number | null // 采购数 × 单件毛重（商品缺重量时为空）
   remark?: string
@@ -69,7 +70,7 @@ export interface JscPurchaseOrderVO {
   /** 结算方式（v1.32 起在单头）：NORMAL 正报 / BUYOUT 买单；草稿可空，提交前必填 */
   settleMethod?: string | null
   depositBalance?: number | null
-  status: string // DRAFT / IN_PROGRESS / FINISHED
+  status: string // DRAFT 草稿 / IN_PROGRESS 进行中 / FINISHED 已完结 / CLOSED 已关闭（v1.34）
   submitTime?: Date | null
   remark?: string
   skuCount?: number
@@ -77,13 +78,14 @@ export interface JscPurchaseOrderVO {
   shippedQtyTotal?: number
   itemCount?: number
   finishedItemCount?: number
+  closedItemCount?: number // 已关闭的行数（v1.34 新增）
   creatorName?: string
   createTime?: Date
   items?: JscPurchaseOrderItemVO[] // 详情返回；分页不带
 }
 
-/** 页签取值 */
-export type JscPurchaseOrderTab = 'draft' | 'inProgress' | 'finished'
+/** 页签取值（v1.34 新增 closed） */
+export type JscPurchaseOrderTab = 'draft' | 'inProgress' | 'finished' | 'closed'
 
 /** 采购单分页（列表不带 items）：tab 不传 = 全部；都按创建时间从晚到早 */
 export const getPurchaseOrderPage = (params: PageParam & Record<string, any>) => {

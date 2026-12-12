@@ -15,7 +15,7 @@ export interface JscShipPlanItemVO {
   id: number // 采购单行 id
   no: string // 采购单号
   purchaseOrderId: number
-  poStatus: string // DRAFT / IN_PROGRESS / FINISHED
+  poStatus: string // DRAFT / IN_PROGRESS / FINISHED / CLOSED（v1.34）
   supplierId?: number | null
   supplierName?: string
   projectId: number
@@ -43,6 +43,8 @@ export interface JscShipPlanItemVO {
   closed: boolean
   rowStatus: string // WAIT_SHIP / SHIPPED / FINISHED / CLOSED
   closeSnapshot?: JscCloseSnapshotVO | null
+  closeReason?: string | null // 关闭原因（v1.34 新增，选填）
+  closeTime?: Date | string | null // 关闭时间
   createTime?: Date
 }
 
@@ -122,9 +124,10 @@ export const getClosePreCheck = (itemId: number): Promise<JscClosePreCheckVO> =>
   return request.get({ url: '/jsc/ship-plan/close-pre-check', params: { itemId } })
 }
 
-// 关闭行
-export const closeShipPlanRow = (itemId: number) => {
-  return request.put({ url: '/jsc/ship-plan/close', data: { itemId } })
+// 关闭行（reason 选填，v1.34）
+export const closeShipPlanRow = (data: { itemId: number; reason?: string } | number) => {
+  const payload = typeof data === 'number' ? { itemId: data } : data
+  return request.put({ url: '/jsc/ship-plan/close', data: payload })
 }
 
 // 撤销关闭（原因必填）

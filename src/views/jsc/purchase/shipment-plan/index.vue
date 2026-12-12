@@ -286,11 +286,15 @@
           <JscStatusTag domain="poRow" :value="row.rowStatus" />
         </template>
       </el-table-column>
+      <!-- v1.34：「已关闭」页签展示关闭原因 -->
+      <el-table-column v-if="tab === 'closed'" label="关闭原因" min-width="160" show-overflow-tooltip>
+        <template #default="{ row }">{{ row.closeReason || '-' }}</template>
+      </el-table-column>
       <el-table-column label="操作" width="120" align="center" fixed="right">
         <template #default="{ row }">
-          <!-- 关闭：对任何未关闭的行开放，只给采购（权限 jsc:purchase-order:close） -->
+          <!-- v1.34：仅对未关闭且还有未装柜/直发余量（loadedQty + bulkQty < qty）的行开放，只给采购 -->
           <el-button
-            v-if="row.rowStatus !== 'CLOSED'"
+            v-if="canCloseRow(row)"
             link
             type="danger"
             @click="handleClose(row)"
@@ -300,7 +304,7 @@
           </el-button>
           <!-- 撤销关闭：只在已关闭的行上，只给超管 -->
           <el-button
-            v-else
+            v-else-if="row.closed"
             link
             type="primary"
             @click="handleReopen(row)"
@@ -499,7 +503,11 @@ const handleShip = () => {
   shipDialogRef.value?.open(selectedRows.value)
 }
 
-/** 【关闭】：先调 close-pre-check 拿确认框文案 → 确认 → 关闭（文案由后端给，前端只显示） */
+/** v1.34：未关闭且还有未装柜/直发余量的行才允许关闭 */
+const canCloseRow = (row: JscShipPlanItemVO) =>
+  !row.closed && (row.loadedQty || 0) + (row.bulkQty || 0) < (row.qty || 0)
+
+/** 【关闭】：先调 close-pre-check 拿确认框文案 → 弹窗输入关闭原因（选填，v1.34）→ 关闭 */
 const handleClose = async (row: JscShipPlanItemVO) => {
   const check = await ShipPlanApi.getClosePreCheck(row.id)
   if (!check.ok) {
@@ -507,8 +515,16 @@ const handleClose = async (row: JscShipPlanItemVO) => {
     return
   }
   try {
-    await ElMessageBox.confirm(check.message, '关闭这一行', { type: 'warning' })
-    await ShipPlanApi.closeShipPlanRow(row.id)
+    const result = await ElMessageBox.prompt(check.message, '关闭这一行', {
+      confirmButtonText: '确定关闭',
+      cancelButtonText: '取消',
+      type: 'warning',
+      inputType: 'textarea',
+      inputPlaceholder: '选填：可填写关闭原因（如供应商不补了、尾数取消等，最多 255 字）',
+      inputValidator: (value) => (!value || value.trim().length <= 255 ? true : '关闭原因最长 255 字')
+    })
+    const reason = (result.value ?? '').trim() || undefined
+    await ShipPlanApi.closeShipPlanRow({ itemId: row.id, reason })
     message.success('已关闭')
     refresh()
   } catch {}

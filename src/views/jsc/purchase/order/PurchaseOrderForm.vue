@@ -184,11 +184,11 @@
               label-width="0"
               class="!mb-0"
             >
-              <!-- v1.31：SKU 下拉跟着单头供应商走——选了供应商只列这家登记供货的 SKU（不看是不是默认）；这行已选的留着显示，不是这家供的标红 -->
+              <!-- v1.31：SKU 下拉跟着单头供应商走——选了供应商只列这家登记供货的 SKU（不看是不是默认）；已出过货或已锁定的行不许换 SKU -->
               <ArchiveSelect
                 archive="product"
                 v-model="row.productId"
-                :disabled="isRowLocked(row)"
+                :disabled="isRowLocked(row) || (row.shippedQty || 0) > 0"
                 :filter="skuOptionFilter(row)"
                 :no-data-text="skuNoDataText"
                 @change="(record) => onProductChange(row, record)"
@@ -300,7 +300,13 @@
         </el-table-column>
         <el-table-column v-if="!readonly" label="操作" width="70" align="center">
           <template #default="{ row, $index }">
-            <el-button v-if="!isRowLocked(row)" link type="danger" @click="formData.items.splice($index, 1)">
+            <!-- v1.34：已关闭或已有出货记录的行不能删 -->
+            <el-button
+              v-if="!isRowLocked(row) && !(row.shippedQty || 0)"
+              link
+              type="danger"
+              @click="formData.items.splice($index, 1)"
+            >
               删除
             </el-button>
           </template>

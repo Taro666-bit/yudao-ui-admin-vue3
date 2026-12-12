@@ -30,11 +30,12 @@ export const JSC_STATUS_MAP = {
     APPROVED: ['success', '已通过'],
     REJECTED: ['info', '未通过']
   },
-  // 采购单单头：草稿 灰；进行中 蓝；已出完 绿
+  // 采购单单头（v1.34 单头 4 状态）：草稿 灰；进行中 蓝；已完结 绿；已关闭 灰
   purchaseOrder: {
     DRAFT: ['info', '草稿'],
     IN_PROGRESS: ['primary', '进行中'],
-    FINISHED: ['success', '已出完']
+    FINISHED: ['success', '已完结'],
+    CLOSED: ['info', '已关闭']
   },
   // 采购单行（采购单、出货计划共用；后端按实时数量算）：待出货 灰；已出货 蓝；已出完 绿；已关闭 灰
   poRow: {
