@@ -98,6 +98,7 @@
           </el-tooltip>
           <el-checkbox v-else :model-value="checkedIds.includes(row.id)" @click.stop @change="toggleCheck(row.id)" />
           <span class="ml-4px flex-1 truncate text-14px font-600" :title="row.voyage">{{ row.voyage }}</span>
+          <el-tag v-if="row.containerCount === 0" size="small" type="info" class="ml-4">未配柜</el-tag>
           <JscStatusTag domain="vessel" :value="row.status" />
         </div>
         <!-- 第二行：航线（起运港→目的港）· 目的仓（首个 + 数量） -->
@@ -112,11 +113,11 @@
           开船 {{ row.etd || '-' }} · 到港 {{ row.eta || '-' }} · 柜 {{ row.containerCount }}
           <span v-if="row.blNos?.length" class="ml-6px">{{ shorten(row.blNos[0]) }}<template v-if="row.blNos.length > 1"> 等{{ row.blNos.length }}个</template></span>
         </div>
-        <!-- 第四行：最近截止时间（已过红、48 小时内黄）· 资料缺几项（红字）· 完成度 5 圆点 -->
+        <!-- 第四行：截单时间（已过红、48 小时内黄）· 资料缺几项（红字）· 完成度 5 圆点 -->
         <div class="flex items-center gap-8px text-12px">
           <span :class="deadlineClass(row.nearestDeadline)">
-            <template v-if="row.nearestDeadline">截止 {{ formatShort(row.nearestDeadline) }}</template>
-            <template v-else>无截止时间</template>
+            <template v-if="row.nearestDeadline">截单 {{ formatShort(row.nearestDeadline) }}</template>
+            <template v-else>截单未填</template>
           </span>
           <span v-if="row.missingCount" class="text-red-500">缺 {{ row.missingCount }} 项</span>
           <span class="ml-auto flex items-center gap-3px">
@@ -265,11 +266,12 @@ const listDots = computed<Record<number, DotMap>>(() => {
       vesselId: row.id,
       status: row.status,
       deadlines: {
+        // v1.7：圆点只看截单时间，其余四个截止字段不参与，传 null 让意图清楚
         siDeadline: row.siDeadline,
-        vgmDeadline: row.vgmDeadline,
-        cyDeadline: row.cyDeadline,
-        customsDeadline: row.customsDeadline,
-        openTime: row.openTime
+        vgmDeadline: null,
+        cyDeadline: null,
+        customsDeadline: null,
+        openTime: null
       },
       tab1: {
         containerCount: row.containerCount,

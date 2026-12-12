@@ -29,12 +29,12 @@
           </el-form-item>
         </el-col>
         <el-col :span="12">
-          <!-- VGM 重量：系统先带预估（皮重 + 柜内货重），过磅后填实际数；截止看船讯的“截 VGM”，快到了黄、过了红 -->
+          <!-- VGM 重量：系统先带预估（皮重 + 柜内货重），过磅后填实际数；截 VGM 时间只在下方纯文字提示（v1.7 不再标红标黄） -->
           <el-form-item prop="vgmWeight">
             <template #label>
               VGM 重量（kg）
               <el-tooltip v-if="vgmTip" :content="vgmTip" placement="top">
-                <Icon :icon="vgmIcon" class="!text-14px" :class="vgmClass" />
+                <Icon icon="ep:warning" class="!text-14px" />
               </el-tooltip>
             </template>
             <el-input-number v-model="formData.vgmWeight" :min="0" :precision="0" :controls="false" class="!w-1/1" placeholder="过磅后填实际数" />
@@ -77,18 +77,13 @@ function emptyForm(): ContainerApi.JscDispatchFormVO {
   return { containerId: 0, dispatchTime: null, dispatchPlace: null, driverPhone: null, driverPlate: null, containerNo: null, vgmWeight: null }
 }
 
-/** 截 VGM 快到了黄、过了红（只提醒） */
+/** 截 VGM 时间纯文字提示（v1.7：不再标红标黄，只提醒） */
 const vgmTip = computed(() => {
   if (!vgmDeadline.value) return ''
   const diff = new Date(vgmDeadline.value.replace(' ', 'T')).getTime() - Date.now()
   if (diff < 0) return '截 VGM 时间已过'
   if (diff < 48 * 3600 * 1000) return '截 VGM 时间 48 小时内到期'
   return ''
-})
-const vgmIcon = computed(() => (vgmTip.value ? 'ep:warning' : ''))
-const vgmClass = computed(() => {
-  if (!vgmDeadline.value) return ''
-  return new Date(vgmDeadline.value.replace(' ', 'T')).getTime() < Date.now() ? 'text-red-500' : 'text-warning'
 })
 
 /** 打开：传柜子详情 + 船讯的截 VGM 时间（给提示用） */

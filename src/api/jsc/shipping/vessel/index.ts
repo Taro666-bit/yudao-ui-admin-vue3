@@ -3,7 +3,7 @@ import request from '@/config/axios'
 /** 左栏页签（任务书 §3.1；统一按柜子状态筛；waitLoad 默认） */
 export type JscVesselListTab = 'waitLoad' | 'ready' | 'departed'
 
-/** 排序（03：最近截止时间（默认）/ 开船日 / 创建时间 / 报关进度） */
+/** 排序（03：截单时间（默认）/ 开船日 / 创建时间 / 报关进度） */
 export type JscVesselSortBy = 'deadline' | 'etd' | 'createTime' | 'customs'
 
 /** 船讯航程状态 */
@@ -157,7 +157,7 @@ export interface JscVesselVO {
   containerCountReady: number
   warehouseNames?: string[]
   blNos?: string[]
-  /** 提单号或柜号为空的柜子数 + 5 个截止时间没填的个数（左栏“资料缺几项”） */
+  /** 提单号或柜号为空的柜子数 + 截单没填算 1（v1.7）（左栏“资料缺几项”） */
   missingCount: number
   siSubmittedCount: number
   siNeedResubmitCount: number

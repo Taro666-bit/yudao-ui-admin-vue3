@@ -76,11 +76,11 @@ describe('vesselDot（① 船讯与柜子）', () => {
       )
     ).toBe('yellow')
   })
-  it('5 个截止时间没填 → 黄', () => {
+  it('截单时间没填 → 黄（v1.7 只看截单）', () => {
     expect(
       vesselDot(
         base({
-          tab1: { containerCount: 2, missingBlOrNoCount: 0, missingDeadlineCount: 3, allBlAndNoFilled: true }
+          tab1: { containerCount: 2, missingBlOrNoCount: 0, missingDeadlineCount: 1, allBlAndNoFilled: true }
         })
       )
     ).toBe('yellow')
@@ -123,19 +123,27 @@ describe('loadingDot（② 装柜与核对）', () => {
       loadingDot(base({ tab2: { ...base().tab2, hasLoad: true, containerCount: 1, readyCount: 1, siDiffCount: 2 } }), NOW)
     ).toBe('yellow')
   })
-  it('截 VGM 已过而柜子未核对完成 → 红', () => {
+  it('截 VGM 已过 → 不红（v1.7 只看截单）', () => {
     const p = base({
       deadlines: { ...base().deadlines, vgmDeadline: PAST },
       tab2: { ...base().tab2, hasLoad: true, containerCount: 2, waitLoadCount: 1, readyCount: 1 }
     })
-    expect(loadingDot(p, NOW)).toBe('red')
+    expect(loadingDot(p, NOW)).not.toBe('red')
   })
-  it('截港已过而柜子未核对完成 → 红', () => {
+  it('截港已过 → 不红（v1.7 只看截单）', () => {
     const p = base({
       deadlines: { ...base().deadlines, cyDeadline: PAST },
       tab2: { ...base().tab2, hasLoad: true, containerCount: 1, waitLoadCount: 1 }
     })
-    expect(loadingDot(p, NOW)).toBe('red')
+    expect(loadingDot(p, NOW)).not.toBe('red')
+  })
+  it('只填截 VGM 过期、截单未过 → loadingDot 不红', () => {
+    const p = base({
+      deadlines: { ...base().deadlines, vgmDeadline: PAST, siDeadline: FUTURE },
+      tab2: { ...base().tab2, hasLoad: true, containerCount: 2, waitLoadCount: 1, readyCount: 1 },
+      tab3: { siSubmittedCount: 1, siNeedResubmitCount: 0, blCount: 1, completed: false }
+    })
+    expect(loadingDot(p, NOW)).not.toBe('red')
   })
   it('截单已过而截单未提交 → 红', () => {
     const p = base({
@@ -200,12 +208,12 @@ describe('customsDot（③ 报关）', () => {
     })
     expect(customsDot(p, NOW)).toBe('yellow')
   })
-  it('截关时间已过而报关资料未完成 → 红', () => {
+  it('截关时间已过而报关资料未完成 → 不红（v1.7 不按截关标红）', () => {
     const p = base({
       deadlines: { ...base().deadlines, customsDeadline: PAST },
       tab3: { siSubmittedCount: 1, siNeedResubmitCount: 0, blCount: 1, completed: false }
     })
-    expect(customsDot(p, NOW)).toBe('red')
+    expect(customsDot(p, NOW)).not.toBe('red')
   })
   it('completed 为 true 且都提交了 → 绿（第 5 步才会出现）', () => {
     const p = base({
@@ -219,16 +227,16 @@ describe('customsDot（③ 报关）', () => {
   it('【回归】截止时间是毫秒时间戳（后端漏注解）→ 不抛，按时间戳算红', () => {
     const pastTs = new Date('2026-11-20T18:00:00').getTime()
     const futureTs = new Date('2026-12-08T18:00:00').getTime()
-    // 截 VGM 已过 + 还有柜待装 → ② 红（03：截 VGM/截港管待装柜数；截单红只看"有提单号且未全提交"）
+    // 截单已过 + 提单号已填未提交 → ② 红（v1.7：只看截单；blMissingCount 必须为 0，提单号空按不了截单不给红）
     const p = base({
-      deadlines: { ...base().deadlines, vgmDeadline: pastTs, siDeadline: pastTs, customsDeadline: pastTs },
-      tab2: { ...base().tab2, hasLoad: true, containerCount: 1, waitLoadCount: 1, blMissingCount: 1 },
-      // ③ 灰的条件是"没提交过截单且没提单号"（优先于红），所以给 blCount=1 让它走到截关判断
+      deadlines: { ...base().deadlines, siDeadline: pastTs },
+      tab2: { ...base().tab2, hasLoad: true, containerCount: 1, waitLoadCount: 1, blMissingCount: 0 },
+      // ③ 灰的条件是"没提交过截单且没提单号"（优先于红），所以给 blCount=1 让它往下走（v1.7 最多蓝）
       tab3: { siSubmittedCount: 0, siNeedResubmitCount: 0, blCount: 1, completed: false }
     })
     expect(() => calcDots(p, NOW)).not.toThrow()
     expect(loadingDot(p, NOW)).toBe('red')
-    expect(customsDot(p, NOW)).toBe('red')
+    expect(customsDot(p, NOW)).not.toBe('red')
     // 未来的时间戳不标红
     const ok = base({ deadlines: { ...base().deadlines, siDeadline: futureTs, vgmDeadline: futureTs } })
     expect(loadingDot(ok, NOW)).toBe('gray')

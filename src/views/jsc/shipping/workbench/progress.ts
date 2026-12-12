@@ -29,19 +29,13 @@ export const toMillis = (value?: string | number | null): number => {
   return new Date(value.replace(' ', 'T')).getTime()
 }
 
-/** 截止时间对页签 ② 的红：截 VGM / 截港 已过而柜子未核对完；截单已过而截单未提交（或待重新提交） */
+/** 截单时间对页签 ② 的红：截单已过而截单未提交（v1.7：只看截单，截 VGM / 截港是货代的事不提醒） */
 const deadlineRed = (
   deadlines: JscVesselProgressVO['deadlines'],
   now: number
-): { vgmOrCy: boolean; si: boolean } => {
-  const past = (value?: string | number | null) => {
-    const ms = toMillis(value)
-    return !Number.isNaN(ms) && ms < now
-  }
-  return {
-    vgmOrCy: past(deadlines.vgmDeadline) || past(deadlines.cyDeadline),
-    si: past(deadlines.siDeadline)
-  }
+): { si: boolean } => {
+  const ms = toMillis(deadlines.siDeadline)
+  return { si: !Number.isNaN(ms) && ms < now }
 }
 
 export const vesselDot = (p: JscVesselProgressVO): DotColor => {
@@ -49,7 +43,7 @@ export const vesselDot = (p: JscVesselProgressVO): DotColor => {
   // 灰：一个柜子都没有
   if (tab1.containerCount === 0) return pickByPriority(['gray'])
   const colors: DotColor[] = []
-  // 黄：提单号/柜号没填，或 5 个截止时间没填
+  // 黄：提单号/柜号没填，或截单时间没填（v1.7 只看截单）
   if (tab1.missingBlOrNoCount > 0 || tab1.missingDeadlineCount > 0) colors.push('yellow')
   // 绿：必填齐、至少一个柜子、所有柜子提单号和柜号都填了
   if (tab1.allBlAndNoFilled && tab1.missingDeadlineCount === 0) colors.push('green')
@@ -64,10 +58,9 @@ export const loadingDot = (p: JscVesselProgressVO, now = Date.now()): DotColor =
   if (!tab2.hasLoad) return 'gray'
   const colors: DotColor[] = []
   const red = deadlineRed(p.deadlines, now)
-  // 红：截 VGM 或截港已过而柜子未核对完成 → 红；截单已过而截单未提交（或待重新提交）→ 红
+  // 红：截单已过而截单未提交（或待重新提交）→ 红（v1.7：只看截单，截 VGM / 截港不再提醒）
   //（03 1145 行：还有提单号未提交就红，不看柜子是否已核对完；
   //  提单号为空的柜子按不了截单（03 956 行），不算“未提交”，所以只有“提单号已填且有未提交”才红）
-  if (red.vgmOrCy && tab2.waitLoadCount > 0) colors.push('red')
   const hasBl = tab2.blMissingCount < tab2.containerCount
   const allSiSubmitted = tab3.siSubmittedCount > 0 && tab3.siSubmittedCount >= tab3.blCount
   if (red.si && tab3.siNeedResubmitCount > 0) colors.push('red')
@@ -82,16 +75,12 @@ export const loadingDot = (p: JscVesselProgressVO, now = Date.now()): DotColor =
   return pickByPriority(colors)
 }
 
-export const customsDot = (p: JscVesselProgressVO, now = Date.now()): DotColor => {
+export const customsDot = (p: JscVesselProgressVO, _now = Date.now()): DotColor => {
   const { tab2, tab3 } = p
   // 灰：还没提交过截单
   if (tab3.siSubmittedCount === 0 && tab3.siNeedResubmitCount === 0 && tab3.blCount === 0) return 'gray'
   const colors: DotColor[] = []
-  // 红：截关时间已过而报关资料未完成
-  const customsMs = toMillis(p.deadlines.customsDeadline)
-  const customsPast = !Number.isNaN(customsMs) && customsMs < now
-  if (customsPast && !tab3.completed) colors.push('red')
-  // 黄：待处理（本步只有“待重新提交”和“截单后首次核对对不上”两种事实）
+  // 黄：待处理（本步只有“待重新提交”和“截单后首次核对对不上”两种事实；v1.7 起不再按截关时间标红）
   if (tab3.siNeedResubmitCount > 0 || tab2.siDiffCount > 0) colors.push('yellow')
   // 绿：每个提单号都已提交截单，且报关资料已完成（本步 completed 恒 false，所以③最多到蓝）
   const done = tab3.completed && tab3.blCount > 0 && tab3.siSubmittedCount >= tab3.blCount

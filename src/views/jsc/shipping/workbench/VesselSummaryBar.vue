@@ -12,8 +12,8 @@
       <span>开船 {{ vessel.etd || '-' }}</span>
       <span>到港 {{ vessel.eta || '-' }}</span>
       <span :class="deadlineClass">
-        <template v-if="vessel.nearestDeadline">最近截止 {{ vessel.nearestDeadline }}</template>
-        <template v-else>无截止时间</template>
+        <template v-if="vessel.nearestDeadline">截单 {{ vessel.nearestDeadline }}</template>
+        <template v-else>截单未填</template>
       </span>
       <span>放货 {{ vessel.releaseMethod === 'TELEX' ? '电放' : vessel.releaseMethod === 'ORIGINAL' ? '正本提单' : '-' }}</span>
       <JscStatusTag domain="vessel" :value="vessel.status" />

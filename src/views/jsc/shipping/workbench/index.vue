@@ -230,14 +230,12 @@ const openVesselForm = (v?: JscVesselDetailVO) => {
   vesselFormRef.value?.open(v)
 }
 
-/** 新建成功 → 左列表多一条并选中它、右栏切到「船讯与柜子」（03 v1.5）；编辑成功 → 刷新 */
+/** 新建成功 → 左列表多一条并选中它（不强切页签，v1.7），提示在 VesselForm 里；编辑成功 → 刷新 */
 const onVesselSaved = async (id?: number) => {
   if (id) {
-    listTab.value = 'waitLoad'
     listRef.value?.setSortBy('deadline')
     await listRef.value?.getList()
     activeKey.value = id
-    activeTab.value = 'vessel'
     if (!listRef.value) return
   }
   refreshAll()
