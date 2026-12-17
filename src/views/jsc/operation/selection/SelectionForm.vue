@@ -15,6 +15,33 @@
       class="sel-form"
     >
       <el-row :gutter="16">
+        <!-- 竞品链接（v1.37）：粘贴 → 【识别】→ 后端抓网页 + AI 辅助，直接填表不弹确认窗，不对的用户自己改 -->
+        <el-col :span="24">
+          <div class="competitor-card">
+            <div class="competitor-head">
+              <span class="competitor-title">竞品链接</span>
+              <span class="competitor-sub">选填 · 粘贴竞品商品页链接，点【识别】自动填品名 / 主图 / 尺寸；识别不到的自己填</span>
+            </div>
+            <div class="competitor-row">
+              <el-input
+                v-model="formData.competitorUrl"
+                placeholder="https://www.amazon.com/dp/… 或其他平台商品页地址"
+                maxlength="1024"
+                clearable
+                class="competitor-input"
+              />
+              <el-button
+                type="primary"
+                plain
+                :loading="parsing"
+                :disabled="!formData.competitorUrl?.trim()"
+                @click="handleParse"
+                >识别</el-button
+              >
+            </div>
+            <div v-if="parseHint" class="competitor-hint" :class="parseHintType">{{ parseHint }}</div>
+          </div>
+        </el-col>
         <el-col :span="24">
           <el-form-item label="品名" prop="name">
             <el-input v-model="formData.name" placeholder="请输入品名" maxlength="200" />
@@ -287,7 +314,7 @@
             </div>
           </div>
         </el-col>
-        <el-col :span="24">
+        <el-col :span="12">
           <el-form-item label="利润核算表（选填）" prop="profitFileUrl">
             <UploadFile
               v-model="formData.profitFileUrl"
@@ -297,6 +324,40 @@
             />
             <div class="w-full text-12px leading-18px text-gray-400"
               >Excel 附件；系统不解析，只存档</div
+            >
+          </el-form-item>
+        </el-col>
+        <!-- 商品主图（v1.37）三条来路：识别带出的远程图（预览、提交才落地）/ 手动上传 / 编辑时回显 -->
+        <el-col :span="12">
+          <el-form-item label="商品主图（选填）" prop="imageUrl">
+            <div class="image-box">
+              <!-- 识别带出的远程图：先预览，提交后由后端下载落地 -->
+              <template v-if="isRemoteImage && formData.imageUrl">
+                <div class="image-remote">
+                  <el-image
+                    :src="formData.imageUrl"
+                    fit="contain"
+                    :preview-src-list="[formData.imageUrl]"
+                    class="image-img"
+                  />
+                  <span class="image-tag">识别图 · 提交后保存</span>
+                  <el-button link type="danger" size="small" @click="formData.imageUrl = ''">移除</el-button>
+                </div>
+              </template>
+              <!-- 本系统文件（手动上传 / 编辑回显）：用通用上传组件 -->
+              <template v-else>
+                <UploadFile
+                  v-model="formData.imageUrl"
+                  :limit="1"
+                  :file-type="['jpg', 'jpeg', 'png', 'webp', 'gif']"
+                  :file-size="5"
+                  :is-show-tip="false"
+                  directory="jsc/selection"
+                />
+              </template>
+            </div>
+            <div class="w-full text-12px leading-18px text-gray-400"
+              >识别后自动带出；没填链接可以手动上传；点提交才保存到系统</div
             >
           </el-form-item>
         </el-col>
@@ -352,6 +413,10 @@ type SelectionForm = {
   grossMargin?: number
   roi?: number
   profitFileUrl: string
+  /** 竞品链接（v1.37） */
+  competitorUrl: string
+  /** 商品主图（v1.37）：识别时是远程地址，手动上传 / 回显时是系统地址 */
+  imageUrl: string
 }
 
 const defaultFormData = (): SelectionForm => ({
@@ -372,7 +437,9 @@ const defaultFormData = (): SelectionForm => ({
   estSalePrice: undefined,
   grossMargin: undefined,
   roi: undefined,
-  profitFileUrl: ''
+  profitFileUrl: '',
+  competitorUrl: '',
+  imageUrl: ''
 })
 const formData = ref<SelectionForm>(defaultFormData())
 const closeGuard = useDirtyClose(() => formData.value)
@@ -573,7 +640,9 @@ const open = async (id?: number) => {
       estSalePrice: data.estSalePrice ?? undefined,
       grossMargin: data.grossMargin ?? undefined,
       roi: data.roi ?? undefined,
-      profitFileUrl: data.profitFileUrl || ''
+      profitFileUrl: data.profitFileUrl || '',
+      competitorUrl: data.competitorUrl || '',
+      imageUrl: data.imageUrl || ''
     }
     siteKey.value =
       data.countryCode && data.platformCode ? `${data.countryCode}.${data.platformCode}` : ''
@@ -589,6 +658,64 @@ const open = async (id?: number) => {
 defineExpose({ open })
 
 const emit = defineEmits(['success'])
+// ---------- 竞品链接识别（v1.37） ----------
+const parsing = ref(false)
+const parseHint = ref('')
+const parseHintType = ref<'ok' | 'warn'>('ok')
+/**
+ * 是不是识别带出的远程图（还没落地）。和后端 JscSelectionImageService.isLocal 同一口径：
+ * 本机地址（127.0.0.1 / localhost / devctl.cc）= 已在系统内（手动上传 / 编辑回显），其余 = 远程图。
+ */
+const isRemoteImage = computed(() => {
+  const u = formData.value.imageUrl
+  if (!u) return false
+  const local = /^https?:\/\/(127\.0\.0\.1|localhost|devctl\.cc)([:\/]|$)/.test(u)
+  return !local
+})
+
+/** 点【识别】：直接把结果填进表单，不弹确认窗；识别不到的字段留空让用户手填 */
+const handleParse = async () => {
+  const url = formData.value.competitorUrl?.trim()
+  if (!url) return
+  parsing.value = true
+  parseHint.value = ''
+  try {
+    const r = await SelectionApi.parseCompetitor(url)
+    const filled: string[] = []
+    const missed: string[] = []
+    if (r.name) {
+      formData.value.name = r.name
+      filled.push('品名')
+    } else missed.push('品名')
+    if (r.imageUrl) {
+      formData.value.imageUrl = r.imageUrl
+      filled.push('主图')
+    }
+    if (r.length != null && r.width != null && r.height != null) {
+      formData.value.length = r.length
+      formData.value.width = r.width
+      formData.value.height = r.height
+      filled.push('尺寸')
+    } else missed.push('尺寸')
+    // 价格只做提示，不自动填：参考采购价是人民币到仓价、预计售价是站点币种，和竞品页的价不是一个口径
+    const priceTip =
+      r.price != null ? `；页面价 ${r.currency ?? ''} ${r.price}（口径不同，没自动填）` : ''
+    if (filled.length) {
+      parseHintType.value = 'ok'
+      parseHint.value = `已识别：${filled.join(' / ')}${priceTip}${missed.length ? `；没识别到：${missed.join(' / ')}，请手填` : ''}`
+    } else {
+      parseHintType.value = 'warn'
+      parseHint.value = `没识别到内容（来源 ${r.source ?? 'NONE'}），请手填${priceTip}`
+    }
+    closeGuard.reset()
+  } catch (e: any) {
+    parseHintType.value = 'warn'
+    parseHint.value = `识别失败：${e?.msg || e?.message || '网络或服务异常'}，请手填`
+  } finally {
+    parsing.value = false
+  }
+}
+
 const submitForm = async () => {
   const valid = await formRef.value.validate().catch(() => false)
   if (!valid) return
@@ -620,7 +747,10 @@ const submitForm = async () => {
       estSalePrice: formData.value.estSalePrice ?? undefined,
       grossMargin: formData.value.grossMargin ?? undefined,
       roi: formData.value.roi ?? undefined,
-      profitFileUrl: formData.value.profitFileUrl || undefined
+      profitFileUrl: formData.value.profitFileUrl || undefined,
+      // v1.37：竞品链接 + 主图（远程地址后端提交时下载落地；系统地址原样存）
+      competitorUrl: formData.value.competitorUrl?.trim() || undefined,
+      imageUrl: formData.value.imageUrl?.trim() || undefined
     }
     if (editId.value == null) {
       await SelectionApi.submitSelection(payload)
@@ -648,6 +778,69 @@ const resetForm = () => {
 </script>
 
 <style lang="scss" scoped>
+// 竞品链接卡片（v1.37）
+.competitor-card {
+  margin-bottom: 18px;
+  padding: 12px 16px;
+  border: 1px dashed var(--el-border-color);
+  border-radius: 6px;
+  background: var(--el-fill-color-lighter);
+}
+.competitor-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.competitor-title {
+  font-weight: 600;
+  font-size: 14px;
+}
+.competitor-sub {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+.competitor-row {
+  display: flex;
+  gap: 8px;
+}
+.competitor-input {
+  flex: 1;
+}
+.competitor-hint {
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 18px;
+}
+.competitor-hint.ok {
+  color: var(--el-color-success);
+}
+.competitor-hint.warn {
+  color: var(--el-color-warning);
+}
+// 主图区（v1.37）
+.image-box {
+  width: 100%;
+  min-height: 120px;
+}
+.image-remote {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+.image-img {
+  width: 120px;
+  height: 120px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 4px;
+  background: #fff;
+}
+.image-tag {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
 // 标签在上方：所有 el-form-item 间距统一，输入框宽度全等
 .sel-form :deep(.el-form-item) {
   margin-bottom: 14px;

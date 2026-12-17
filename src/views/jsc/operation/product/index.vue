@@ -179,7 +179,7 @@
           <el-tag v-else type="success" :disable-transitions="true">启用</el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="操作" width="220" align="center" fixed="right">
+      <el-table-column label="操作" width="290" align="center" fixed="right">
         <template #default="{ row }">
           <!-- 【启用 / 停用】：停用的不能再下采购单，历史单据不受影响；放在编辑前面。
                v1.27 预录商品不给手动启停（由选品【确认】/【退回】决定状态） -->
@@ -203,6 +203,17 @@
               停用
             </el-button>
           </template>
+          <!-- 【新品上架】（v1.37）：运营看中库里这个商品、自己项目想卖 → 发起一条「新品上架」类型的补货申请，
+               走补货审批链；只有启用的商品能申请（预录 / 停用的不行）。权限复用 jsc:replenish:submit，不新增 -->
+          <el-button
+            v-if="row.status === 1"
+            link
+            type="primary"
+            @click="openNewProject(row)"
+            v-hasPermi="['jsc:replenish:submit']"
+          >
+            新品上架
+          </el-button>
           <!-- 改全部字段（jsc:product:update）或只改报关字段（jsc:product:update-customs-field）的人都能进 -->
           <el-button
             link
@@ -247,6 +258,8 @@
   <ProductForm ref="formRef" @success="getList" />
   <!-- 查看选品记录弹窗（只读；页内弹、不跳路由） -->
   <SelectionDetail ref="selectionDetailRef" />
+  <!-- 新品上架申请弹窗（v1.37）：复用补货申请弹窗，商品预填、类型 = NEW_PROJECT -->
+  <ReplenishForm ref="newProjectFormRef" />
 
   <!-- 导入商品（老商品，SKU 沿用原编码） -->
   <JscImportDialog
@@ -266,6 +279,7 @@ import * as ProductApi from '@/api/jsc/basedata/product'
 import { JSC_PAGE_SIZE } from '@/api/jsc/common/constants'
 import ProductForm from './ProductForm.vue'
 import SelectionDetail from '../selection/SelectionDetail.vue'
+import ReplenishForm from '../replenish/ReplenishForm.vue'
 import ArchiveSelect from '@/views/jsc/components/ArchiveSelect.vue'
 import JscStatusTag from '@/views/jsc/components/JscStatusTag.vue'
 import JscRowWarnTag from '@/views/jsc/components/JscRowWarnTag.vue'
@@ -369,6 +383,13 @@ const openForm = (id?: number) => {
 }
 
 /** 【查看选品记录】→ 页内弹窗（只读），不跳路由、左侧菜单不动 */
+const newProjectFormRef = ref<InstanceType<typeof ReplenishForm>>()
+/** 【新品上架】（v1.37）：商品预填进弹窗第一行，类型锁 NEW_PROJECT */
+const openNewProject = (row: ProductApi.JscProductVO) => {
+  if (row.id == null) return
+  newProjectFormRef.value?.open({ productId: row.id, productName: row.name })
+}
+
 const openSelection = (selectionId: number) => {
   selectionDetailRef.value?.open(selectionId, 'view')
 }

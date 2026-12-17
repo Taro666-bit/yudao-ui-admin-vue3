@@ -9,6 +9,10 @@
     <div v-loading="formLoading">
       <el-descriptions :column="3" border>
         <el-descriptions-item label="申请单号">{{ detail?.no || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="申请类型">
+          <el-tag v-if="detail?.applyType === 'NEW_PROJECT'" type="warning" size="small">新品上架</el-tag>
+          <el-tag v-else type="info" size="small">补货</el-tag>
+        </el-descriptions-item>
         <el-descriptions-item label="申请日期">{{ detail?.applyDate || '-' }}</el-descriptions-item>
         <el-descriptions-item label="申请人">{{ detail?.applicantName || '-' }}</el-descriptions-item>
         <el-descriptions-item label="店铺">{{ detail?.shopName || '-' }}</el-descriptions-item>

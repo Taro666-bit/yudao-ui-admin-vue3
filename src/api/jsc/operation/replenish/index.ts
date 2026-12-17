@@ -17,6 +17,8 @@ export interface JscReplenishItemVO {
 export interface JscReplenishVO {
   id?: number
   no: string // 申请单号 BH-日期-流水
+  /** 申请类型（v1.37）：REPLENISH 补货 / NEW_PROJECT 新品上架（商品页【新品上架】发起） */
+  applyType?: 'REPLENISH' | 'NEW_PROJECT' | string
   shopId: number
   shopName?: string
   projectId: number // 由店铺带出
@@ -60,10 +62,12 @@ export const getReplenishCount = (): Promise<{ waitAudit: number }> => {
 }
 
 // 提交申请（items 至少 1 行，qty > 0；projectId 由店铺带出，前端不传；countryCode 必须在项目的涉及国家里，由后端校验）
+/** 提交补货申请 / 新品上架申请（v1.37：applyType 不传 = 补货；商品页【新品上架】传 NEW_PROJECT） */
 export const submitReplenish = (data: {
   shopId: number
   countryCode: string
   remark?: string
+  applyType?: 'REPLENISH' | 'NEW_PROJECT'
   items: { productId: number; qty: number }[]
 }): Promise<number> => {
   return request.post({ url: '/jsc/replenish/submit', data })

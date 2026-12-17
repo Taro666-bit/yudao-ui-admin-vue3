@@ -1,6 +1,7 @@
 <template>
-  <!-- 提交申请（带明细表，960px）：店铺带出项目和目的国家；行上选 SKU、填补货数量 -->
-  <Dialog v-model="dialogVisible" title="提交申请" width="960px" :before-close="closeGuard.beforeClose">
+  <!-- 提交申请（带明细表，960px）：店铺带出项目和目的国家；行上选 SKU、填补货数量。
+       v1.37 新品上架：从商品页进来，商品预填、类型 = NEW_PROJECT，其余字段与补货完全一致 -->
+  <Dialog v-model="dialogVisible" :title="isNewProject ? '新品上架申请' : '提交申请'" width="960px" :before-close="closeGuard.beforeClose">
     <el-form ref="formRef" :model="formData" :rules="formRules" label-width="110px">
       <el-row>
         <el-col :span="12">
@@ -36,8 +37,16 @@
         </el-col>
       </el-row>
 
+      <el-alert
+        v-if="isNewProject"
+        type="info"
+        :closable="false"
+        show-icon
+        class="!mb-12px"
+        title="新品上架：商品库里已有这个商品，你的项目想卖，申请后由采购下单发货；审核和转采购单与补货申请一致"
+      />
       <div class="mb-8px flex items-center justify-between">
-        <span class="font-bold">补货明细</span>
+        <span class="font-bold">{{ isNewProject ? '申请明细' : '补货明细' }}</span>
         <el-button type="primary" plain size="small" @click="addItem">
           <Icon icon="ep:plus" class="mr-5px" />添加一行
         </el-button>
@@ -104,6 +113,7 @@ const formLoading = ref(false)
 const formRef = ref()
 
 type ReplenishForm = {
+  applyType?: 'REPLENISH' | 'NEW_PROJECT'
   shopId?: number
   projectId?: number // 只用来取项目的涉及国家，不传后端（项目由店铺带出）
   projectName?: string // 只显示，不传后端
@@ -113,6 +123,7 @@ type ReplenishForm = {
 }
 
 const defaultFormData = (): ReplenishForm => ({
+  applyType: undefined,
   shopId: undefined,
   projectId: undefined,
   projectName: undefined,
@@ -162,10 +173,20 @@ const addItem = () => {
   formData.value.items.push({ productId: undefined, qty: undefined })
 }
 
-/** 打开弹窗 */
-const open = () => {
+const isNewProject = computed(() => formData.value.applyType === 'NEW_PROJECT')
+
+/**
+ * 打开弹窗。
+ * @param preset 从商品页【新品上架】进来：传商品 id + 名称，商品预填进第一行、类型锁 NEW_PROJECT；不传 = 普通补货申请
+ */
+const open = async (preset?: { productId: number; productName?: string }) => {
   dialogVisible.value = true
   resetForm()
+  if (preset) {
+    formData.value.applyType = 'NEW_PROJECT'
+    formData.value.items = [{ productId: preset.productId, qty: undefined }]
+    closeGuard.reset()
+  }
 }
 defineExpose({ open })
 
@@ -183,9 +204,10 @@ const submitForm = async () => {
       shopId: formData.value.shopId!,
       countryCode: formData.value.countryCode!,
       remark: formData.value.remark || undefined,
+      applyType: formData.value.applyType,
       items: formData.value.items.map((item) => ({ productId: item.productId!, qty: item.qty! }))
     })
-    message.success('提交成功')
+    message.success(isNewProject.value ? '新品上架申请已提交' : '提交成功')
     dialogVisible.value = false
     emit('success')
   } finally {

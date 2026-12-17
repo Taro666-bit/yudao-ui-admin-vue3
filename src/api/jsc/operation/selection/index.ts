@@ -31,6 +31,10 @@ export interface JscSelectionVO {
   grossMargin?: number | null // 毛利率（百分数数值，选填）
   roi?: number | null // 资金回报率（百分数数值，选填）
   profitFileUrl?: string | null // 利润核算表附件（选填）
+  /** 竞品链接（v1.37，选填）：详情里可点开 */
+  competitorUrl?: string | null
+  /** 商品主图（v1.37，选填）：系统文件地址；提交时才由后端下载落地 */
+  imageUrl?: string | null
   /** 提交时的参数快照；v1.4 扩展：countryCode / platformCode / calcSource / profitParams / calcDetail / manualReason；
    * v1.24 手填时另存 recalcGrossMargin / recalcRoi（系统重算值，审批对照用） */
   paramSnapshot?: Record<string, any>
@@ -144,11 +148,32 @@ export interface JscSelectionSaveReqVO {
   grossMargin?: number
   roi?: number
   profitFileUrl?: string
+  /** 竞品链接（v1.37，选填） */
+  competitorUrl?: string
+  /** 商品主图（v1.37，选填）：识别后回传远程地址，后端提交时下载落地；手动上传的就是系统地址，原样存 */
+  imageUrl?: string
   hasOuterPack?: boolean
   boxLength?: number
   boxWidth?: number
   boxHeight?: number
   boxGrossWeight?: number
+}
+
+/** 竞品链接识别结果（v1.37）：抓不到的字段为 null，前端留空让用户手填；图片只返回远程地址预览，提交时才下载 */
+export interface JscCompetitorParsedVO {
+  name?: string | null
+  imageUrl?: string | null
+  length?: number | null
+  width?: number | null
+  height?: number | null
+  price?: number | null
+  currency?: string | null
+  source?: string // JSON_LD / OG / TITLE / AI / NONE
+}
+
+// 解析竞品链接（v1.37）：后端抓网页 + 结构化解析 + AI 辅助；任何情况不报错，抓不到就空
+export const parseCompetitor = (url: string): Promise<JscCompetitorParsedVO> => {
+  return request.get({ url: '/jsc/selection/parse-competitor', params: { url } })
 }
 
 // 提交选品（前 6 项必填，长宽高 > 0；外箱尺寸非必填，知道就填；v1.24 带核算站点时后端重算并比对两个率定 AUTO / MANUAL）

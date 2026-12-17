@@ -59,6 +59,7 @@ export interface JscProductVO {
   inspectionCategories?: string // 检验检疫类别（带出，不可改）
   needInspection?: boolean | null // 是否商检；HS 为空时 null = 页面显示“待确认”
   englishName?: string // 英文品名
+  imageUrl?: string | null // 商品主图（v1.37；选品转商品时从选品记录带过来，也可在商品表单手动上传）
   convertFactor?: number | null // 换算系数（可选；填了必须 > 0，第 16 批 #3）
   selectionId?: number | null // 来源选品记录；导入的老商品为空
   // v1.27：采购转为商品的预录商品 = 2（主管确认后 → 1 启用；退回 → 0 停用）；后端列表原样返回

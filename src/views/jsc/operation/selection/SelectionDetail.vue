@@ -216,6 +216,27 @@
           <span v-if="detail?.rejectReason" class="text-red-500">{{ detail.rejectReason }}</span>
           <span v-else>-</span>
         </el-descriptions-item>
+        <!-- 竞品链接 + 主图（v1.37）：链接只在详情里点开，列表不加列 -->
+        <el-descriptions-item label="竞品链接" :span="2">
+          <el-link
+            v-if="detail?.competitorUrl"
+            :href="detail.competitorUrl"
+            target="_blank"
+            type="primary"
+            >{{ detail.competitorUrl }}</el-link
+          >
+          <span v-else>-</span>
+        </el-descriptions-item>
+        <el-descriptions-item label="商品主图">
+          <el-image
+            v-if="detail?.imageUrl"
+            :src="detail.imageUrl"
+            :preview-src-list="[detail.imageUrl]"
+            fit="contain"
+            class="sel-image"
+          />
+          <span v-else>-</span>
+        </el-descriptions-item>
       </el-descriptions>
 
       <el-form
@@ -401,6 +422,12 @@ const submitForm = async () => {
 </script>
 
 <style lang="scss" scoped>
+.sel-image {
+  width: 100px;
+  height: 100px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 4px;
+}
 .calc-tag {
   padding: 0 6px;
   font-size: 12px;

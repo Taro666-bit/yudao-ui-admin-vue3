@@ -45,6 +45,12 @@
           <el-option v-for="user in userList" :key="user.id" :label="user.nickname" :value="user.id" />
         </el-select>
       </el-form-item>
+      <el-form-item label="申请类型" prop="applyType">
+        <el-select v-model="queryParams.applyType" placeholder="请选择" clearable class="!w-240px">
+          <el-option label="补货" value="REPLENISH" />
+          <el-option label="新品上架" value="NEW_PROJECT" />
+        </el-select>
+      </el-form-item>
       <el-form-item label="状态" prop="status">
         <el-select v-model="queryParams.status" placeholder="请选择" clearable class="!w-240px">
           <el-option
@@ -79,6 +85,13 @@
   <ContentWrap>
     <el-table v-loading="loading" :data="list">
       <el-table-column label="申请单号" prop="no" width="170" />
+      <!-- 申请类型（v1.37）：补货 / 新品上架 -->
+      <el-table-column label="申请类型" width="100" align="center">
+        <template #default="{ row }">
+          <el-tag v-if="row.applyType === 'NEW_PROJECT'" type="warning" size="small">新品上架</el-tag>
+          <el-tag v-else type="info" size="small">补货</el-tag>
+        </template>
+      </el-table-column>
       <el-table-column label="申请日期" width="110">
         <template #default="{ row }">{{ row.applyDate || '-' }}</template>
       </el-table-column>
@@ -202,6 +215,7 @@ const queryParams = reactive({
   projectId: undefined as number | undefined,
   applicantId: undefined as number | undefined,
   status: undefined as string | undefined,
+  applyType: undefined as string | undefined,
   applyDate: undefined as string[] | undefined
 })
 const queryFormRef = ref()

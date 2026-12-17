@@ -65,6 +65,28 @@
             <el-input-number v-model="formData.packQty" :disabled="!canEditBaseNow" :min="1" :precision="0" controls-position="right" class="!w-1/1" />
           </el-form-item>
         </el-col>
+        <el-col :span="6">
+          <!-- v1.37：商品主图，选填；选品转商品时由后端从选品记录带过来，这里可换可删 -->
+          <el-form-item label="商品主图（选填）">
+            <UploadFile
+              v-if="canEditBaseNow"
+              :model-value="formData.imageUrl ?? ''"
+              :limit="1"
+              :file-type="['jpg', 'jpeg', 'png', 'webp', 'gif']"
+              :file-size="5"
+              :is-show-tip="false"
+              directory="jsc/product"
+              @update:model-value="(val) => (formData.imageUrl = val as string)"
+            />
+            <el-image
+              v-else-if="formData.imageUrl"
+              :src="formData.imageUrl"
+              :preview-src-list="[formData.imageUrl]"
+              fit="contain"
+              class="h-80px w-80px"
+            />
+          </el-form-item>
+        </el-col>
       </el-row>
 
       <!-- 外箱尺寸（2026-12-03 v1.1）：有无外包装 + 外箱长宽高毛重，非必填；装柜有外箱按箱算、没有按单件估 -->
@@ -257,6 +279,7 @@ const defaultFormData = (): ProductForm => ({
   inspectionCategories: '',
   needInspection: undefined,
   englishName: '',
+  imageUrl: '',
   certs: [],
   suppliers: []
 })
@@ -347,6 +370,8 @@ const open = async (id?: number) => {
     }
     formData.value = {
       ...data,
+      // 主图 null 归一成空串（UploadFile 的 v-model 不收 null）
+      imageUrl: data.imageUrl ?? '',
       certs: (data.certs || []).map((item) => ({ ...item })),
       suppliers: (data.suppliers || []).map((item) => ({ ...item }))
     }
